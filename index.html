@@ -524,5 +524,43 @@
       render();
     }
   </script>
+<section class="panel" style="margin-top:16px;">
+  <button id="debugBtn" class="primary" type="button">فحص مسارات الحساب</button>
+  <pre id="debugOut" dir="ltr" style="margin-top:10px; background:#0b0e14; padding:10px; border-radius:8px; overflow:auto; font-size:11px; color:#93c5fd; max-height:300px;"></pre>
+</section>
+
+<script>
+  document.getElementById("debugBtn").addEventListener("click", async () => {
+    const out = document.getElementById("debugOut");
+    const key = localStorage.getItem("warera_saved_key_v1") || "";
+    if (!key) {
+      out.textContent = "ماكو مفتاح محفوظ. ضيف المفتاح أولاً.";
+      return;
+    }
+
+    const headers = { "Accept": "application/json", "X-API-Key": key };
+    const routes = [
+      "itemTrading.getPrices",
+      "company.getCompanies",
+      "company.getProductionHistory",
+      "company.getTransactions",
+      "transaction.getPaginatedTransactions",
+      "user.getUserLite",
+      "inventory.getItems"
+    ];
+
+    out.textContent = "جاري الفحص...\n";
+    for (const r of routes) {
+      try {
+        const res = await fetch(`https://api2.warera.io/trpc/${r}`, { method: "GET", headers });
+        const txt = await res.text();
+        out.textContent += `[${res.status}] ${r}\n${txt.slice(0, 120)}\n---\n`;
+      } catch (e) {
+        out.textContent += `[ERR] ${r}: ${e}\n---\n`;
+      }
+    }
+  });
+</script>
+
 </body>
 </html>
