@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WarEra Profit Tracker</title>
+  <title>WarEra Crafting Profit</title>
   <style>
     :root {
       --bg: #0b0e14;
@@ -35,7 +35,7 @@
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
     label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-    input, button {
+    input, select, button {
       width: 100%;
       padding: 11px 12px;
       border-radius: 9px;
@@ -72,7 +72,7 @@
 <body>
   <div class="wrap">
     <div class="card">
-      <h1>WarEra Profit Tracker</h1>
+      <h1>WarEra Crafting Profit (تصنيع فقط)</h1>
       <div class="grid2">
         <div>
           <label for="apiKey">مفتاح API (لكل مستخدم)</label>
@@ -84,7 +84,7 @@
         </div>
       </div>
       <div class="grid2" style="margin-top:10px;">
-        <button id="loadBtn" class="primary" type="button">سحب الكل وحساب الربح</button>
+        <button id="loadBtn" class="primary" type="button">سحب التصنيع وحساب الربح</button>
         <button id="resetBtn" type="button">تفريغ البيانات</button>
       </div>
     </div>
@@ -100,6 +100,28 @@
       </div>
     </div>
 
+    <div class="card">
+      <div class="muted" style="margin-bottom:8px;">حاسبة سريعة لتصنيع العتاد (حسب الندرة وسعر البيع)</div>
+      <div class="grid2">
+        <div>
+          <label for="raritySel">الندرة</label>
+          <select id="raritySel">
+            <option value="common">Common (6 سكراب + 1 فولاذ)</option>
+            <option value="uncommon">Uncommon (18 سكراب + 2 فولاذ)</option>
+            <option value="rare">Rare (54 سكراب + 4 فولاذ)</option>
+            <option value="epic" selected>Epic (162 سكراب + 8 فولاذ)</option>
+            <option value="legendary">Legendary (486 سكراب + 16 فولاذ)</option>
+            <option value="mythic">Mythic (1460 سكراب + 32 فولاذ)</option>
+          </select>
+        </div>
+        <div>
+          <label for="sellPriceInput">سعر بيع القطعة في السوق</label>
+          <input id="sellPriceInput" type="number" step="0.01" placeholder="مثال: 450" />
+        </div>
+      </div>
+      <div id="quickCalcOut" style="margin-top:10px;font-weight:700;">التكلفة: -- | الربح: --</div>
+    </div>
+
     <div class="grid4">
       <button class="period" data-p="day" type="button">اليوم</button>
       <button class="period" data-p="week" type="button">أسبوع</button>
@@ -108,12 +130,12 @@
     </div>
 
     <div class="card">
-      <div id="summary" style="font-size:17px;font-weight:700;">الإجمالي (0): 0.00</div>
-      <div id="list" style="margin-top:8px;"><div class="muted">لا توجد معاملات معروضة.</div></div>
+      <div id="summary" style="font-size:17px;font-weight:700;">ربح التصنيع (0): 0.00</div>
+      <div id="list" style="margin-top:8px;"><div class="muted">لا توجد عمليات تصنيع معروضة.</div></div>
     </div>
 
     <div class="card">
-      <div class="muted" style="margin-bottom:6px;">سجل الاتصال وعينة من الحقول الحقيقية</div>
+      <div class="muted" style="margin-bottom:6px;">سجل الاتصال</div>
       <pre id="log">جاهز لأي حساب.</pre>
     </div>
   </div>
@@ -123,8 +145,21 @@
     const K_KEY = "we_key";
     const K_UID = "we_uid";
 
+    // تكاليف التصنيع المعتمدة من الصورة
+    const CRAFT_RECIPES = {
+      common:    { label: "Common",    scrap: 6,    steel: 1 },
+      uncommon:  { label: "Uncommon",  scrap: 18,   steel: 2 },
+      rare:      { label: "Rare",      scrap: 54,   steel: 4 },
+      epic:      { label: "Epic",      scrap: 162,  steel: 8 },
+      legendary: { label: "Legendary", scrap: 486,  steel: 16 },
+      mythic:    { label: "Mythic",    scrap: 1460, steel: 32 }
+    };
+
     const apiKeyEl = document.getElementById("apiKey");
     const userIdEl = document.getElementById("userId");
+    const raritySel = document.getElementById("raritySel");
+    const sellPriceInput = document.getElementById("sellPriceInput");
+    const quickCalcOut = document.getElementById("quickCalcOut");
     const logEl = document.getElementById("log");
     const listEl = document.getElementById("list");
     const summaryEl = document.getElementById("summary");
@@ -132,7 +167,7 @@
     const steelEl = document.getElementById("steelVal");
 
     let period = "all";
-    let allTx = [];
+    let craftRows = [];
     let pricesMap = {};
     let scrapPrice = 0;
     let steelPrice = 0;
@@ -140,61 +175,38 @@
     apiKeyEl.value = localStorage.getItem(K_KEY) || "";
     userIdEl.value = localStorage.getItem(K_UID) || "";
 
-    const rarityAr = {
-      common: "عادي",
-      uncommon: "غير شائع",
-      rare: "أزرق",
-      epic: "بنفسجي",
-      legendary: "ذهبي",
-      mythic: "خرافي"
-    };
-
-    const nameAr = {
-      scrap: "سكراب",
-      steel: "فولاذ",
-      bread: "خبز",
-      cookedfish: "سمك مطبوخ",
-      heavyammo: "ذخيرة ثقيلة",
-      sniper: "قناص",
-      rifle: "بندقية",
-      pistol: "مسدس",
-      armor: "درع",
-      helmet: "خوذة",
-      shield: "درع"
-    };
-
     function extractId(val) {
       const m = String(val || "").match(/[a-f0-9]{24}/i);
       return m ? m[0].toLowerCase() : "";
     }
 
-    function pickText(v) {
-      if (v == null) return "";
-      if (typeof v === "string" || typeof v === "number") return String(v);
-      if (typeof v === "object") {
-        return pickText(v.name ?? v.title ?? v.code ?? v.key ?? v.type ?? v.label ?? "");
-      }
-      return "";
-    }
-
-    function translateName(rawName, rarity) {
-      const clean = String(rawName || "عملية").trim();
-      const low = clean.toLowerCase().replace(/[^a-z0-9]/g, "");
-      let base = clean;
-      for (const [k, ar] of Object.entries(nameAr)) {
-        if (low === k || low.includes(k)) { base = ar; break; }
-      }
-      const rLow = String(rarity || "").toLowerCase();
-      const rAr = rarityAr[rLow] || "";
-      return rAr && !base.includes(rAr) ? `${base} (${rAr})` : base;
+    function fmt(n, d = 2) {
+      return Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
     }
 
     function esc(s) {
       return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
     }
 
-    function fmt(n, d = 2) {
-      return Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+    function recipeCost(rarity) {
+      const r = CRAFT_RECIPES[String(rarity || "").toLowerCase()] || CRAFT_RECIPES.common;
+      return (r.scrap * scrapPrice) + (r.steel * steelPrice);
+    }
+
+    function updateQuickCalc() {
+      const rKey = raritySel.value;
+      const r = CRAFT_RECIPES[rKey];
+      const cost = recipeCost(rKey);
+      const sell = Number(sellPriceInput.value || 0);
+      const profit = sell - cost;
+
+      if (!scrapPrice && !steelPrice) {
+        quickCalcOut.textContent = "اسحب السوق أولاً لمعرفة تكلفة السكراب والفولاذ.";
+        quickCalcOut.className = "muted";
+        return;
+      }
+      quickCalcOut.textContent = `تكلفة ${r.label}: ${fmt(cost)} | الربح: ${profit >= 0 ? "+" : ""}${fmt(profit)}`;
+      quickCalcOut.className = profit >= 0 ? "pos" : "neg";
     }
 
     function cutoff() {
@@ -205,67 +217,66 @@
       return 0;
     }
 
-    function computeTxPnl(item, uid) {
-      const qty = Number(item.qty ?? item.quantity ?? item.count ?? item.amount ?? 1) || 1;
-      const rawPrice = Number(item.unitPrice ?? item.price ?? item.total ?? item.value ?? item.money ?? 0) || 0;
-      const itemObj = (item.item && typeof item.item === "object") ? item.item : {};
-      const code = pickText(item.itemCode ?? item.code ?? item.itemKey ?? itemObj.code ?? itemObj.key ?? itemObj.name ?? item.item ?? item.itemName ?? item.type);
-      const rarity = pickText(item.rarity ?? item.tier ?? item.quality ?? itemObj.rarity ?? itemObj.tier);
-      const title = translateName(code || pickText(item.type) || "عملية", rarity);
-
-      const buyerId = String(item.buyerId ?? item.buyer ?? "").toLowerCase();
-      const sellerId = String(item.sellerId ?? item.seller ?? "").toLowerCase();
-      const txType = String(pickText(item.type ?? item.transactionType ?? item.action ?? "")).toLowerCase();
-
-      const marketUnit = Number(pricesMap[code] ?? pricesMap[code.toLowerCase()] ?? 0) || 0;
-
-      let pnl = 0;
-      let kind = "معلومة";
-
-      if (txType.includes("craft") || txType.includes("produce") || txType.includes("manufact")) {
-        kind = "تصنيع";
-        const estCost = (code.toLowerCase().includes("steel") ? steelPrice : scrapPrice) * qty;
-        const val = marketUnit > 0 ? marketUnit * qty : rawPrice;
-        pnl = val - (rawPrice > 0 && rawPrice < val ? rawPrice : estCost);
-      } else if (buyerId && buyerId === uid) {
-        kind = "شراء";
-        pnl = -Math.abs(rawPrice || marketUnit * qty);
-      } else if (sellerId && sellerId === uid) {
-        kind = "بيع";
-        pnl = Math.abs(rawPrice || marketUnit * qty);
-      } else {
-        pnl = rawPrice;
+    function detectRarity(item) {
+      const raw = JSON.stringify(item).toLowerCase();
+      for (const k of ["mythic", "legendary", "epic", "rare", "uncommon", "common"]) {
+        if (raw.includes(k)) return k;
       }
-
-      const tsRaw = item.timestamp ?? item.createdAt ?? item.date ?? Date.now();
-      const ts = typeof tsRaw === "number" ? tsRaw : (Date.parse(tsRaw) || Date.now());
-
-      return { title, kind, qty, marketUnit, rawPrice, pnl, ts };
+      return "common";
     }
 
-    function renderTx() {
+    function isCraftingTx(item) {
+      const raw = JSON.stringify(item).toLowerCase();
+      if (raw.includes("craft") || raw.includes("produce") || raw.includes("manufact") || raw.includes("forge")) {
+        return true;
+      }
+      return item.craftedQty != null || item.productionId != null || item.recipeId != null;
+    }
+
+    function normalizeCraft(item) {
+      const qty = Number(item.qty ?? item.quantity ?? item.craftedQty ?? 1) || 1;
+      const rarity = detectRarity(item);
+      const unitCost = recipeCost(rarity);
+      const totalCost = unitCost * qty;
+
+      const itemObj = (item.item && typeof item.item === "object") ? item.item : {};
+      const code = String(item.itemCode ?? itemObj.code ?? itemObj.name ?? rarity);
+      const marketUnit = Number(pricesMap[code] ?? pricesMap[code.toLowerCase()] ?? 0) || 0;
+      const marketTotal = marketUnit * qty;
+
+      // إذا ماكو سعر سوق للقطعة المصنوعة نعتبر الربح مساوياً لتكلفة المواد السالبة حتى لا يغششك
+      const profit = marketTotal > 0 ? (marketTotal - totalCost) : -totalCost;
+
+      const tsRaw = item.timestamp ?? item.createdAt ?? Date.now();
+      const ts = typeof tsRaw === "number" ? tsRaw : (Date.parse(tsRaw) || Date.now());
+
+      return { title: `${CRAFT_RECIPES[rarity].label} (${code})`, qty, totalCost, marketTotal, profit, ts };
+    }
+
+    function render() {
       scrapEl.textContent = scrapPrice > 0 ? fmt(scrapPrice, 3) : "--";
       steelEl.textContent = steelPrice > 0 ? fmt(steelPrice, 3) : "--";
+      updateQuickCalc();
 
       const minTs = cutoff();
-      const rows = allTx.filter(t => t.ts >= minTs);
-      const total = rows.reduce((s, t) => s + t.pnl, 0);
+      const rows = craftRows.filter(r => r.ts >= minTs);
+      const totalProfit = rows.reduce((s, r) => s + r.profit, 0);
 
-      summaryEl.textContent = `الإجمالي (${rows.length}): ${total >= 0 ? "ربح" : "خسارة"} ${fmt(Math.abs(total))}`;
-      summaryEl.className = total >= 0 ? "pos" : "neg";
+      summaryEl.textContent = `ربح التصنيع (${rows.length}): ${totalProfit >= 0 ? "ربح" : "خسارة"} ${fmt(Math.abs(totalProfit))}`;
+      summaryEl.className = totalProfit >= 0 ? "pos" : "neg";
 
       if (!rows.length) {
-        listEl.innerHTML = `<div class="muted">لا توجد معاملات ضمن هذه الفترة.</div>`;
+        listEl.innerHTML = `<div class="muted">لا توجد عمليات تصنيع في سجل المعاملات (استخدم الحاسبة السريعة أعلاه لأي ندرة).</div>`;
         return;
       }
 
-      listEl.innerHTML = rows.slice(0, 200).map((t, i) => {
-        const pos = t.pnl >= 0;
+      listEl.innerHTML = rows.slice(0, 200).map((r, i) => {
+        const pos = r.profit >= 0;
         return `
           <div class="row">
-            <div class="title">${i + 1}. ${esc(t.title)} × ${fmt(t.qty, 0)} <span class="muted">(${esc(t.kind)})</span></div>
-            <div class="muted">${new Date(t.ts).toLocaleString("ar")} | سوق: ${fmt(t.marketUnit, 3)}</div>
-            <div class="${pos ? "pos" : "neg"}">${pos ? "ربح" : "خسارة"} ${fmt(Math.abs(t.pnl))}</div>
+            <div class="title">${i + 1}. ${esc(r.title)} × ${fmt(r.qty, 0)}</div>
+            <div class="muted">${new Date(r.ts).toLocaleString("ar")} | تكلفة المواد: ${fmt(r.totalCost)} | السوق: ${fmt(r.marketTotal)}</div>
+            <div class="${pos ? "pos" : "neg"}">${pos ? "ربح" : "خسارة"} ${fmt(Math.abs(r.profit))}</div>
           </div>
         `;
       }).join("");
@@ -294,7 +305,7 @@
       userIdEl.value = uid;
 
       logEl.textContent = "جاري سحب السوق والمعاملات...\n";
-      allTx = [];
+      craftRows = [];
       pricesMap = {};
       scrapPrice = 0;
       steelPrice = 0;
@@ -309,8 +320,8 @@
               pricesMap[k] = val;
               pricesMap[k.toLowerCase()] = val;
               const low = k.toLowerCase();
-              if (!scrapPrice && (low.includes("scrap") || low.includes("سكراب"))) scrapPrice = val;
-              if (!steelPrice && (low.includes("steel") || low.includes("فولاذ"))) steelPrice = val;
+              if (!scrapPrice && low.includes("scrap")) scrapPrice = val;
+              if (!steelPrice && low.includes("steel")) steelPrice = val;
             }
           }
         }
@@ -319,7 +330,7 @@
 
       const seen = new Set();
       let cursor = undefined;
-      let sampleItem = null;
+      let totalScanned = 0;
 
       for (let page = 1; page <= 100; page++) {
         const payload = cursor ? { userId: uid, limit: 100, cursor } : { userId: uid, limit: 100 };
@@ -333,27 +344,20 @@
         const items = Array.isArray(data) ? data : (data.items || data.transactions || data.data || []);
         const nextCursor = data.nextCursor ?? data.cursor ?? null;
 
-        if (!sampleItem && items[0]) sampleItem = items[0];
-
-        let added = 0;
         for (const item of items) {
-          const id = String(item._id || item.id || `${item.createdAt || ""}_${added}_${page}`);
+          const id = String(item._id || item.id || `${item.createdAt || ""}_${totalScanned}_${page}`);
           if (seen.has(id)) continue;
           seen.add(id);
-          added++;
-          allTx.push(computeTxPnl(item, uid));
+          totalScanned++;
+          if (isCraftingTx(item)) craftRows.push(normalizeCraft(item));
         }
 
-        logEl.textContent += `Page ${page}: +${added} (total ${allTx.length})\n`;
+        logEl.textContent += `Page ${page}: scanned=${totalScanned}, crafts=${craftRows.length}\n`;
         if (!items.length || !nextCursor || nextCursor === cursor) break;
         cursor = nextCursor;
       }
 
-      if (sampleItem) {
-        logEl.textContent += `\nSAMPLE_ITEM:\n${JSON.stringify(sampleItem, null, 2).slice(0, 1200)}\n`;
-      }
-
-      renderTx();
+      render();
     }
 
     document.getElementById("loadBtn").addEventListener("click", loadAll);
@@ -362,23 +366,26 @@
       localStorage.removeItem(K_UID);
       apiKeyEl.value = "";
       userIdEl.value = "";
-      allTx = [];
+      craftRows = [];
       scrapPrice = 0;
       steelPrice = 0;
       logEl.textContent = "تم التفريغ.";
-      renderTx();
+      render();
     });
+
+    raritySel.addEventListener("change", updateQuickCalc);
+    sellPriceInput.addEventListener("input", updateQuickCalc);
 
     document.querySelectorAll(".period").forEach(b => {
       b.addEventListener("click", () => {
         document.querySelectorAll(".period").forEach(x => x.classList.remove("active"));
         b.classList.add("active");
         period = b.dataset.p;
-        renderTx();
+        render();
       });
     });
 
-    renderTx();
+    render();
   </script>
 </body>
 </html>
