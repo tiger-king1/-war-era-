@@ -72,7 +72,7 @@
 <body>
   <div class="wrap">
     <div class="card">
-      <h1>WarEra Crafting Profit (تصنيع فقط)</h1>
+      <h1>WarEra Crafting Profit (تصنيع العتاد فقط)</h1>
       <div class="grid2">
         <div>
           <label for="apiKey">مفتاح API (لكل مستخدم)</label>
@@ -145,7 +145,6 @@
     const K_KEY = "we_key";
     const K_UID = "we_uid";
 
-    // تكاليف التصنيع المعتمدة من الصورة
     const CRAFT_RECIPES = {
       common:    { label: "Common",    scrap: 6,    steel: 1 },
       uncommon:  { label: "Uncommon",  scrap: 18,   steel: 2 },
@@ -154,6 +153,8 @@
       legendary: { label: "Legendary", scrap: 486,  steel: 16 },
       mythic:    { label: "Mythic",    scrap: 1460, steel: 32 }
     };
+
+    const RAW_MATERIALS = ["scrap", "scraps", "steel", "iron", "wood", "ammo", "bread", "fish"];
 
     const apiKeyEl = document.getElementById("apiKey");
     const userIdEl = document.getElementById("userId");
@@ -189,7 +190,8 @@
     }
 
     function recipeCost(rarity) {
-      const r = CRAFT_RECIPES[String(rarity || "").toLowerCase()] || CRAFT_RECIPES.common;
+      const r = CRAFT_RECIPES[rarity];
+      if (!r) return 0;
       return (r.scrap * scrapPrice) + (r.steel * steelPrice);
     }
 
@@ -222,20 +224,23 @@
       for (const k of ["mythic", "legendary", "epic", "rare", "uncommon", "common"]) {
         if (raw.includes(k)) return k;
       }
-      return "common";
+      return null;
     }
 
-    function isCraftingTx(item) {
+    function isEquipCraftTx(item) {
+      const itemObj = (item.item && typeof item.item === "object") ? item.item : {};
+      const code = String(item.itemCode ?? itemObj.code ?? itemObj.name ?? item.type ?? "").toLowerCase();
+      if (RAW_MATERIALS.some(m => code === m || code.startsWith(m + "s"))) return false;
+
       const raw = JSON.stringify(item).toLowerCase();
-      if (raw.includes("craft") || raw.includes("produce") || raw.includes("manufact") || raw.includes("forge")) {
-        return true;
-      }
-      return item.craftedQty != null || item.productionId != null || item.recipeId != null;
+      const hasCraftWord = raw.includes("craft") || raw.includes("forge") || item.craftedQty != null || item.productionId != null;
+      const rarity = detectRarity(item);
+      return Boolean(hasCraftWord && rarity);
     }
 
     function normalizeCraft(item) {
       const qty = Number(item.qty ?? item.quantity ?? item.craftedQty ?? 1) || 1;
-      const rarity = detectRarity(item);
+      const rarity = detectRarity(item) || "common";
       const unitCost = recipeCost(rarity);
       const totalCost = unitCost * qty;
 
@@ -244,9 +249,7 @@
       const marketUnit = Number(pricesMap[code] ?? pricesMap[code.toLowerCase()] ?? 0) || 0;
       const marketTotal = marketUnit * qty;
 
-      // إذا ماكو سعر سوق للقطعة المصنوعة نعتبر الربح مساوياً لتكلفة المواد السالبة حتى لا يغششك
       const profit = marketTotal > 0 ? (marketTotal - totalCost) : -totalCost;
-
       const tsRaw = item.timestamp ?? item.createdAt ?? Date.now();
       const ts = typeof tsRaw === "number" ? tsRaw : (Date.parse(tsRaw) || Date.now());
 
@@ -266,7 +269,7 @@
       summaryEl.className = totalProfit >= 0 ? "pos" : "neg";
 
       if (!rows.length) {
-        listEl.innerHTML = `<div class="muted">لا توجد عمليات تصنيع في سجل المعاملات (استخدم الحاسبة السريعة أعلاه لأي ندرة).</div>`;
+        listEl.innerHTML = `<div class="muted">لا توجد عمليات تصنيع عتاد في سجل المعاملات (استخدم الحاسبة السريعة أعلاه).</div>`;
         return;
       }
 
@@ -349,7 +352,7 @@
           if (seen.has(id)) continue;
           seen.add(id);
           totalScanned++;
-          if (isCraftingTx(item)) craftRows.push(normalizeCraft(item));
+          if (isEquipCraftTx(item)) craftRows.push(normalizeCraft(item));
         }
 
         logEl.textContent += `Page ${page}: scanned=${totalScanned}, crafts=${craftRows.length}\n`;
