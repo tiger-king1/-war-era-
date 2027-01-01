@@ -76,7 +76,7 @@
     input:focus { outline: none; border-color: var(--accent); }
     button { cursor: pointer; font-weight: 600; }
     button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    button.primary:hover { filter: brightness(1.08); }
+    button.ghost:hover { background: #1e273a; }
 
     .mat-prices {
       display: grid;
@@ -160,7 +160,6 @@
     }
 
     .ledger-row:last-child { border-bottom: none; }
-
     .row-title { font-size: 14px; font-weight: 700; color: var(--text); }
     .row-sub { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
     .row-verdict { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -185,6 +184,21 @@
       font-size: 12px;
       padding: 6px 10px;
       width: auto;
+    }
+
+    #debugOut {
+      margin: 10px 0 0;
+      background: #070a0f;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px;
+      font-size: 11.5px;
+      line-height: 1.55;
+      color: #93c5fd;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-x: auto;
+      max-height: none;
     }
   </style>
 </head>
@@ -236,16 +250,32 @@
     <section class="panel">
       <div id="ledgerList" class="ledger-list"></div>
     </section>
+
+    <section class="panel">
+      <div class="stack">
+        <div class="field">
+          <label for="uidInput">معرف الحساب (User ID) — يُحفظ تلقائياً إذا وُجد</label>
+          <input id="uidInput" type="text" placeholder="اتركه فارغاً للفحص التلقائي لـ Metham_1" />
+        </div>
+        <button id="probeBtn" class="ghost" type="button">فحص مسارات Metham_1</button>
+      </div>
+      <pre id="debugOut" dir="ltr">اضغط "فحص مسارات Metham_1" لعرض الاستجابة الكاملة...</pre>
+    </section>
   </div>
 
   <script>
     const KEY_STORE = "warera_saved_key_v1";
+    const UID_STORE = "warera_saved_uid_v1";
     const API_BASE = "https://api2.warera.io/trpc";
+    const DEFAULT_USERNAME = "Metham_1";
 
     const authPanel = document.getElementById("authPanel");
     const keyForm = document.getElementById("keyForm");
     const apiKeyInput = document.getElementById("apiKeyInput");
+    const uidInput = document.getElementById("uidInput");
     const changeKeyBtn = document.getElementById("changeKeyBtn");
+    const probeBtn = document.getElementById("probeBtn");
+    const debugOut = document.getElementById("debugOut");
     const apiStatus = document.getElementById("apiStatus");
     const noticeBox = document.getElementById("noticeBox");
     const scrapPriceVal = document.getElementById("scrapPriceVal");
@@ -257,6 +287,8 @@
     let batches = [];
     let scrapPrice = 0;
     let steelPrice = 0;
+
+    uidInput.value = localStorage.getItem(UID_STORE) || "";
 
     const rarityMap = {
       common: "عادي",
@@ -301,6 +333,14 @@
       noticeBox.style.display = "none";
     }
 
+    function extractMatPrice(prices, names) {
+      for (const [k, v] of Object.entries(prices)) {
+        const low = k.toLowerCase();
+        if (names.some((n) => low === n || low.includes(n))) return Number(v) || 0;
+      }
+      return 0;
+    }
+
     function formatItemLabel(raw) {
       const baseKey = String(raw.name || raw.itemName || raw.item || "أداة").trim();
       const lower = baseKey.toLowerCase();
@@ -310,10 +350,7 @@
       }
       const rarityRaw = String(raw.rarity || raw.tier || raw.quality || "").toLowerCase();
       const arRarity = rarityMap[rarityRaw] || "";
-      if (arRarity && !arName.includes(arRarity)) {
-        return `${arName} ${arRarity}`;
-      }
-      return arName;
+      return arRarity && !arName.includes(arRarity) ? `${arName} ${arRarity}` : arName;
     }
 
     function cutoffMs() {
@@ -373,11 +410,7 @@
         .filter((b) => b.timestamp >= minTs)
         .sort((a, b) => b.timestamp - a.timestamp);
 
-      let sumCrafted = 0;
-      let sumRemaining = 0;
-      let sumSold = 0;
-      let sumSalvaged = 0;
-      let totalNet = 0;
+      let sumCrafted = 0, sumRemaining = 0, sumSold = 0, sumSalvaged = 0, totalNet = 0;
 
       list.forEach((b) => {
         sumCrafted += b.qty;
@@ -391,9 +424,9 @@
         `صنعت ${fmt(sumCrafted, 0)} | باقي ${fmt(sumRemaining, 0)} | مبيع ${fmt(sumSold, 0)} | مفكك ${fmt(sumSalvaged, 0)}`;
 
       const totalEl = document.getElementById("summaryTotal");
-      const isTotalProfit = totalNet >= 0;
-      totalEl.textContent = `الإجمالي: ${isTotalProfit ? "ربح" : "خسارة"} ${fmt(Math.abs(totalNet))}`;
-      totalEl.className = `summary-total ${isTotalProfit ? "pos" : "neg"}`;
+      const isProfit = totalNet >= 0;
+      totalEl.textContent = `الإجمالي: ${isProfit ? "ربح" : "خسارة"} ${fmt(Math.abs(totalNet))}`;
+      totalEl.className = `summary-total ${isProfit ? "pos" : "neg"}`;
 
       if (!list.length) {
         ledgerList.innerHTML = `<div class="empty">لا توجد بيانات تصنيع معروضة ضمن هذه الفترة.</div>`;
@@ -402,7 +435,7 @@
 
       ledgerList.innerHTML = list.map((b, i) => {
         const { marketPrice, totalCost, net } = evaluateBatch(b);
-        const isProfit = net >= 0;
+        const rowProfit = net >= 0;
         const parts = [escapeHtml(b.label)];
         if (b.dmg > 0) parts.push(`ضرر ${fmt(b.dmg, 0)}`);
         if (b.crit > 0) parts.push(`حرج ${fmt(b.crit, 0)}`);
@@ -411,18 +444,73 @@
           <div class="ledger-row">
             <div class="row-title">${i + 1}. ${parts.join(" | ")} × ${fmt(b.qty, 0)}</div>
             <div class="row-sub">باقي ${fmt(b.remaining, 0)} | سوق ${fmt(marketPrice)} | تكلفة ${fmt(totalCost)}</div>
-            <div class="row-verdict ${isProfit ? "pos" : "neg"}">${isProfit ? "ربح" : "خسارة"} ${fmt(Math.abs(net))}</div>
+            <div class="row-verdict ${rowProfit ? "pos" : "neg"}">${rowProfit ? "ربح" : "خسارة"} ${fmt(Math.abs(net))}</div>
           </div>
         `;
       }).join("");
     }
 
-    function extractMatPrice(prices, names) {
-      for (const [k, v] of Object.entries(prices)) {
-        const low = k.toLowerCase();
-        if (names.some((n) => low === n || low.includes(n))) return Number(v) || 0;
+    async function trpcGet(route, payload, headers) {
+      const qs = payload ? `?input=${encodeURIComponent(JSON.stringify(payload))}` : "";
+      const res = await fetch(`${API_BASE}/${route}${qs}`, { method: "GET", headers });
+      const text = await res.text();
+      let json = null;
+      try { json = JSON.parse(text); } catch {}
+      return { ok: res.ok, status: res.status, text, json };
+    }
+
+    async function probeAccount(key, logToBox = true) {
+      const headers = { "Accept": "application/json", "X-API-Key": key };
+      let lines = [];
+      let uid = (uidInput.value || localStorage.getItem(UID_STORE) || "").trim();
+
+      const lookupTests = [
+        ["user.getUserLite", { username: DEFAULT_USERNAME }],
+        ["user.searchUsers", { query: DEFAULT_USERNAME }],
+        ["search.search", { query: DEFAULT_USERNAME }]
+      ];
+
+      for (const [route, payload] of lookupTests) {
+        try {
+          const r = await trpcGet(route, payload, headers);
+          lines.push(`[${r.status}] ${route} ${JSON.stringify(payload)}\n${r.text.slice(0, 450)}`);
+          if (r.ok && !uid) {
+            const match = r.text.match(/"(?:userId|user|_id|id)"\s*:\s*"([^"]+)"/);
+            if (match) {
+              uid = match[1];
+              uidInput.value = uid;
+              localStorage.setItem(UID_STORE, uid);
+            }
+          }
+        } catch (e) {
+          lines.push(`[ERR] ${route}: ${e}`);
+        }
       }
-      return 0;
+
+      if (uid) {
+        lines.push(`FOUND_USER_ID: ${uid}`);
+        const uidTests = [
+          ["user.getUserLite", { userId: uid }],
+          ["company.getCompanies", { userId: uid }],
+          ["transaction.getPaginatedTransactions", { userId: uid, limit: 20 }]
+        ];
+        for (const [route, payload] of uidTests) {
+          try {
+            const r = await trpcGet(route, payload, headers);
+            lines.push(`[${r.status}] ${route} ${JSON.stringify(payload)}\n${r.text.slice(0, 500)}`);
+            if (r.ok && route.includes("transaction")) {
+              const data = r.json?.result?.data?.json ?? r.json?.result?.data ?? r.json;
+              const arr = Array.isArray(data) ? data : (data?.items || data?.transactions || null);
+              if (Array.isArray(arr)) batches = arr.map(normalizeBatch);
+            }
+          } catch (e) {
+            lines.push(`[ERR] ${route}: ${e}`);
+          }
+        }
+      }
+
+      if (logToBox) debugOut.textContent = lines.join("\n\n---\n\n") || "لا توجد نتائج.";
+      return uid;
     }
 
     async function connectAndSync(key) {
@@ -432,10 +520,9 @@
       const headers = { "Accept": "application/json", "X-API-Key": key };
 
       try {
-        const mRes = await fetch(`${API_BASE}/itemTrading.getPrices`, { method: "GET", headers });
-        if (mRes.ok) {
-          const mJson = await mRes.json();
-          const payload = mJson?.result?.data?.json ?? mJson?.result?.data ?? mJson;
+        const m = await trpcGet("itemTrading.getPrices", null, headers);
+        if (m.ok && m.json) {
+          const payload = m.json?.result?.data?.json ?? m.json?.result?.data ?? m.json;
           if (payload && typeof payload === "object") {
             const next = {};
             Object.entries(payload).forEach(([k, v]) => {
@@ -447,37 +534,15 @@
             steelPrice = extractMatPrice(marketPrices, ["steel", "فولاذ"]);
           }
         }
-      } catch {
-        // سيعرض تنبيه بالأسفل إذا فشل سحب الحساب أيضاً
-      }
+      } catch {}
 
-      const candidates = [
-        "company.getProductionHistory",
-        "company.getTransactions",
-        "transaction.getPaginatedTransactions"
-      ];
+      await probeAccount(key, false);
 
-      let fetched = null;
-      for (const route of candidates) {
-        try {
-          const res = await fetch(`${API_BASE}/${route}`, { method: "GET", headers });
-          if (!res.ok) continue;
-          const json = await res.json();
-          const data = json?.result?.data?.json ?? json?.result?.data ?? json;
-          const arr = Array.isArray(data) ? data : (data?.items || data?.transactions || null);
-          if (Array.isArray(arr)) {
-            fetched = arr;
-            break;
-          }
-        } catch {}
-      }
-
-      if (fetched) {
-        batches = fetched.map(normalizeBatch);
+      if (batches.length > 0) {
         apiStatus.textContent = "متصل";
       } else {
-        apiStatus.textContent = "تعذر الربط";
-        showNotice("المتصفح منع الاتصال المباشر بـ api2.warera.io (CORS) أو المفتاح/المسار غير متاح. جرّب فتح الموقع بعد رفعه.");
+        apiStatus.textContent = "السوق فقط";
+        showNotice("تم سحب أسعار السوق، لكن مسار سجل التصنيع يحتاج User ID أو تأكيد المسار من الفحص بالأسفل.");
       }
 
       render();
@@ -506,6 +571,21 @@
       render();
     });
 
+    uidInput.addEventListener("change", () => {
+      localStorage.setItem(UID_STORE, uidInput.value.trim());
+    });
+
+    probeBtn.addEventListener("click", async () => {
+      const key = localStorage.getItem(KEY_STORE) || apiKeyInput.value.trim();
+      if (!key) {
+        debugOut.textContent = "أدخل مفتاح API أولاً.";
+        return;
+      }
+      debugOut.textContent = "جاري الفحص...";
+      await probeAccount(key, true);
+      render();
+    });
+
     document.querySelectorAll(".period-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".period-btn").forEach((b) => b.classList.remove("active"));
@@ -524,43 +604,5 @@
       render();
     }
   </script>
-<section class="panel" style="margin-top:16px;">
-  <button id="debugBtn" class="primary" type="button">فحص مسارات الحساب</button>
-  <pre id="debugOut" dir="ltr" style="margin-top:10px; background:#0b0e14; padding:10px; border-radius:8px; overflow:auto; font-size:11px; color:#93c5fd; max-height:300px;"></pre>
-</section>
-
-<script>
-  document.getElementById("debugBtn").addEventListener("click", async () => {
-    const out = document.getElementById("debugOut");
-    const key = localStorage.getItem("warera_saved_key_v1") || "";
-    if (!key) {
-      out.textContent = "ماكو مفتاح محفوظ. ضيف المفتاح أولاً.";
-      return;
-    }
-
-    const headers = { "Accept": "application/json", "X-API-Key": key };
-    const routes = [
-      "itemTrading.getPrices",
-      "company.getCompanies",
-      "company.getProductionHistory",
-      "company.getTransactions",
-      "transaction.getPaginatedTransactions",
-      "user.getUserLite",
-      "inventory.getItems"
-    ];
-
-    out.textContent = "جاري الفحص...\n";
-    for (const r of routes) {
-      try {
-        const res = await fetch(`https://api2.warera.io/trpc/${r}`, { method: "GET", headers });
-        const txt = await res.text();
-        out.textContent += `[${res.status}] ${r}\n${txt.slice(0, 120)}\n---\n`;
-      } catch (e) {
-        out.textContent += `[ERR] ${r}: ${e}\n---\n`;
-      }
-    }
-  });
-</script>
-
 </body>
 </html>
