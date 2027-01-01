@@ -3,618 +3,280 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WarEra Profit Tracker</title>
+  <title>WarEra Tracker</title>
   <style>
     :root {
       --bg: #0b0e14;
-      --panel: #121722;
-      --panel-2: #171d2b;
-      --border: #252f44;
-      --text: #e6ecf5;
-      --muted: #8b99b2;
-      --accent: #3b82f6;
-      --profit: #4ade80;
-      --loss: #f87171;
+      --card: #121722;
+      --card2: #182030;
+      --border: #263147;
+      --text: #e8eef7;
+      --muted: #93a3bd;
+      --blue: #3b82f6;
+      --green: #4ade80;
+      --red: #f87171;
     }
-
     * { box-sizing: border-box; }
-
     body {
       margin: 0;
-      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", sans-serif;
+      font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans Arabic", sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.5;
+      padding: 14px 12px 50px;
     }
-
-    .container { max-width: 920px; margin: 0 auto; padding: 16px 12px 64px; }
-
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 12px;
-      flex-wrap: wrap;
-    }
-
-    h1 { margin: 0; font-size: 18px; font-weight: 700; }
-
-    .pill {
-      font-size: 12px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--panel);
-      color: var(--muted);
-    }
-
-    .panel {
-      background: var(--panel);
+    .wrap { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .card {
+      background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 14px;
-      margin-bottom: 12px;
     }
-
-    .stack { display: flex; flex-direction: column; gap: 10px; }
-    .field { display: flex; flex-direction: column; gap: 5px; }
-    label { font-size: 12.5px; color: var(--muted); }
-
+    h1 { margin: 0 0 10px; font-size: 18px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
     input, button {
-      font: inherit;
+      width: 100%;
+      padding: 11px 12px;
       border-radius: 9px;
       border: 1px solid var(--border);
-      background: var(--panel-2);
+      background: var(--card2);
       color: var(--text);
-      padding: 11px 12px;
-      width: 100%;
+      font: inherit;
     }
-
-    input:focus { outline: none; border-color: var(--accent); }
-    button { cursor: pointer; font-weight: 600; }
-    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    button.ghost:hover { background: #1e273a; }
-
-    .mat-prices {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-
-    .mat-box {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-      font-size: 12.5px;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .mat-box strong {
-      display: block;
-      color: var(--text);
-      font-size: 15px;
-      margin-top: 2px;
-      direction: ltr;
-      text-align: right;
-    }
-
-    .periods {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 7px;
-      margin-bottom: 12px;
-    }
-
-    .period-btn {
-      background: var(--panel);
-      color: var(--muted);
-      border: 1px solid var(--border);
-      padding: 9px 6px;
-      font-size: 13px;
-    }
-
-    .period-btn.active {
-      background: var(--panel-2);
-      color: var(--text);
-      border-color: var(--accent);
-    }
-
-    .summary-bar {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px 14px;
-      margin-bottom: 12px;
-    }
-
-    .summary-counts {
-      font-size: 13px;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-      margin-bottom: 5px;
-    }
-
-    .summary-total {
-      font-size: 19px;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .pos { color: var(--profit); }
-    .neg { color: var(--loss); }
-
-    .ledger-list { display: flex; flex-direction: column; }
-
-    .ledger-row {
-      padding: 13px 2px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .ledger-row:last-child { border-bottom: none; }
-    .row-title { font-size: 14px; font-weight: 700; color: var(--text); }
-    .row-sub { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-    .row-verdict { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
-
-    .notice {
-      background: #1b1810;
-      border: 1px solid #4a3914;
-      color: #fcd34d;
-      padding: 10px 12px;
-      border-radius: 10px;
-      font-size: 12.5px;
-      margin-bottom: 12px;
-      display: none;
-    }
-
-    .empty { color: var(--muted); font-size: 13px; text-align: center; padding: 20px 8px; }
-
-    .change-key-btn {
-      background: transparent;
-      border: 1px solid var(--border);
-      color: var(--muted);
-      font-size: 12px;
-      padding: 6px 10px;
-      width: auto;
-    }
-
-    #debugOut {
-      margin: 10px 0 0;
+    button { cursor: pointer; font-weight: 700; }
+    button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+    button.active { border-color: var(--blue); background: #1d2b45; }
+    .stat-val { font-size: 16px; font-weight: 700; direction: ltr; text-align: right; margin-top: 4px; }
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+    .row { padding: 11px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+    .row:last-child { border-bottom: none; }
+    .muted { color: var(--muted); font-size: 12px; }
+    pre {
+      margin: 0;
       background: #070a0f;
       border: 1px solid var(--border);
       border-radius: 9px;
       padding: 12px;
-      font-size: 11.5px;
-      line-height: 1.55;
+      font-size: 12px;
       color: #93c5fd;
       white-space: pre-wrap;
       word-break: break-word;
-      overflow-x: auto;
-      max-height: none;
+      direction: ltr;
     }
+    @media (max-width: 600px) { .grid2 { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
+  <div class="wrap">
+    <div class="card">
       <h1>WarEra Profit Tracker</h1>
-      <div style="display:flex; align-items:center; gap:8px;">
-        <div id="apiStatus" class="pill">غير متصل</div>
-        <button id="changeKeyBtn" class="change-key-btn" type="button" style="display:none;">تغيير المفتاح</button>
-      </div>
-    </header>
-
-    <div id="noticeBox" class="notice"></div>
-
-    <section id="authPanel" class="panel">
-      <form id="keyForm" class="stack">
-        <div class="field">
-          <label for="apiKeyInput">مفتاح API للحساب (يُحفظ محلياً فقط)</label>
-          <input id="apiKeyInput" type="password" placeholder="أدخل مفتاح WarEra" autocomplete="off" required />
+      <div class="grid2">
+        <div>
+          <label for="apiKey">مفتاح API (لكل مستخدم)</label>
+          <input id="apiKey" type="password" placeholder="wae_..." autocomplete="off" />
         </div>
-        <div class="field">
-          <label for="authUidInput">معرف الحساب (ObjectId أو رابط البروفايل)</label>
-          <input id="authUidInput" type="text" dir="ltr" placeholder="مثال: 6b09d784693e41b7500c79e1 أو رابط /user/..." required />
+        <div>
+          <label for="userId">معرف الحساب (ObjectId أو رابط البروفايل)</label>
+          <input id="userId" type="text" dir="ltr" placeholder="24 حرف أو رابط /user/..." />
         </div>
-        <button type="submit" class="primary">ربط الحساب وسحب الكل</button>
-      </form>
-    </section>
-
-    <div class="mat-prices">
-      <div class="mat-box">
-        سعر السكراب (Scrap)
-        <strong id="scrapPriceVal">--</strong>
       </div>
-      <div class="mat-box">
-        سعر الفولاذ (Steel)
-        <strong id="steelPriceVal">--</strong>
+      <div class="grid2" style="margin-top:10px;">
+        <button id="loadBtn" class="primary" type="button">سحب الكل</button>
+        <button id="resetBtn" type="button">تفريغ البيانات</button>
       </div>
     </div>
 
-    <div class="periods">
-      <button class="period-btn" data-period="day" type="button">اليوم</button>
-      <button class="period-btn" data-period="week" type="button">أسبوع</button>
-      <button class="period-btn" data-period="month" type="button">شهر</button>
-      <button class="period-btn active" data-period="all" type="button">الكل</button>
+    <div class="grid2">
+      <div class="card">
+        <div class="muted">السكراب (Scrap)</div>
+        <div id="scrapVal" class="stat-val">--</div>
+      </div>
+      <div class="card">
+        <div class="muted">الفولاذ (Steel)</div>
+        <div id="steelVal" class="stat-val">--</div>
+      </div>
     </div>
 
-    <section class="summary-bar">
-      <div id="summaryCounts" class="summary-counts">صنعت 0 | باقي 0 | مبيع 0 | مفكك 0</div>
-      <div id="summaryTotal" class="summary-total">الإجمالي: ربح 0.00</div>
-    </section>
+    <div class="grid4">
+      <button class="period" data-p="day" type="button">اليوم</button>
+      <button class="period" data-p="week" type="button">أسبوع</button>
+      <button class="period" data-p="month" type="button">شهر</button>
+      <button class="period active" data-p="all" type="button">الكل</button>
+    </div>
 
-    <section class="panel">
-      <div id="ledgerList" class="ledger-list"></div>
-    </section>
+    <div class="card">
+      <div id="summary" style="font-size:17px;font-weight:700;">الإجمالي: 0.00</div>
+      <div id="list" style="margin-top:8px;"><div class="muted">لا توجد معاملات معروضة.</div></div>
+    </div>
 
-    <section class="panel">
-      <div class="stack">
-        <div class="field">
-          <label for="uidInput">معرف الحساب الحالي (ObjectId - 24 حرف أو رابط البروفايل)</label>
-          <input id="uidInput" type="text" dir="ltr" placeholder="أدخل ObjectId أي لاعب" />
-        </div>
-        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
-          <button id="syncAllBtn" class="primary" type="button">سحب الكل الآن</button>
-          <button id="clearCacheBtn" class="ghost" type="button">مسح كاش هذا الحساب</button>
-        </div>
-      </div>
-      <pre id="debugOut" dir="ltr">أدخل مفتاح API و ObjectId أي حساب واضغط "سحب الكل الآن"...</pre>
-    </section>
+    <div class="card">
+      <div class="muted" style="margin-bottom:6px;">سجل الاتصال</div>
+      <pre id="log">جاهز لأي حساب.</pre>
+    </div>
   </div>
 
   <script>
-    const KEY_STORE = "warera_saved_key_v1";
-    const UID_STORE = "warera_saved_uid_v1";
-    const TX_CACHE_PREFIX = "warera_tx_cache_v1_";
-    const API_BASE = "https://api2.warera.io/trpc";
-    const OBJECT_ID_RE = /^[a-f0-9]{24}$/i;
-    const PAGE_LIMIT = 100;
-    const MAX_PAGES = 100;
+    const API = "https://api2.warera.io/trpc";
+    const K_KEY = "we_key";
+    const K_UID = "we_uid";
 
-    const authPanel = document.getElementById("authPanel");
-    const keyForm = document.getElementById("keyForm");
-    const apiKeyInput = document.getElementById("apiKeyInput");
-    const authUidInput = document.getElementById("authUidInput");
-    const uidInput = document.getElementById("uidInput");
-    const changeKeyBtn = document.getElementById("changeKeyBtn");
-    const syncAllBtn = document.getElementById("syncAllBtn");
-    const clearCacheBtn = document.getElementById("clearCacheBtn");
-    const debugOut = document.getElementById("debugOut");
-    const apiStatus = document.getElementById("apiStatus");
-    const noticeBox = document.getElementById("noticeBox");
-    const scrapPriceVal = document.getElementById("scrapPriceVal");
-    const steelPriceVal = document.getElementById("steelPriceVal");
-    const ledgerList = document.getElementById("ledgerList");
+    const apiKeyEl = document.getElementById("apiKey");
+    const userIdEl = document.getElementById("userId");
+    const logEl = document.getElementById("log");
+    const listEl = document.getElementById("list");
+    const summaryEl = document.getElementById("summary");
+    const scrapEl = document.getElementById("scrapVal");
+    const steelEl = document.getElementById("steelVal");
 
     let period = "all";
-    let marketPrices = {};
-    let transactionsMap = new Map();
-    let scrapPrice = 0;
-    let steelPrice = 0;
+    let allTx = [];
 
-    function parseObjectId(input) {
-      const s = String(input || "").trim();
-      if (OBJECT_ID_RE.test(s)) return s.toLowerCase();
-      const match = s.match(/\/user\/([a-f0-9]{24})(?:\/|$|\?)/i) || s.match(/\b([a-f0-9]{24})\b/i);
-      return match ? match[1].toLowerCase() : "";
+    apiKeyEl.value = localStorage.getItem(K_KEY) || "";
+    userIdEl.value = localStorage.getItem(K_UID) || "";
+
+    function extractId(val) {
+      const m = String(val || "").match(/[a-f0-9]{24}/i);
+      return m ? m[0].toLowerCase() : "";
     }
 
-    function getCurrentUid() {
-      const fromBox = parseObjectId(uidInput.value);
-      if (fromBox) return fromBox;
-      const fromAuth = parseObjectId(authUidInput.value);
-      if (fromAuth) return fromAuth;
-      return parseObjectId(localStorage.getItem(UID_STORE));
+    function fmt(n) {
+      return Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
-    function syncUidInputs(uid) {
-      uidInput.value = uid || "";
-      authUidInput.value = uid || "";
-      if (uid) localStorage.setItem(UID_STORE, uid);
-    }
-
-    function fmt(n, dec = 2) {
-      return Number(n || 0).toLocaleString("en-US", {
-        minimumFractionDigits: dec,
-        maximumFractionDigits: dec
-      });
-    }
-
-    function escapeHtml(s) {
-      return String(s)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
-    function showNotice(msg) {
-      noticeBox.textContent = msg;
-      noticeBox.style.display = "block";
-    }
-
-    function hideNotice() {
-      noticeBox.style.display = "none";
-    }
-
-    function extractMatPrice(prices, names) {
-      for (const [k, v] of Object.entries(prices)) {
-        const low = k.toLowerCase();
-        if (names.some((n) => low === n || low.includes(n))) return Number(v) || 0;
-      }
-      return 0;
-    }
-
-    function cutoffMs() {
+    function cutoff() {
       const now = Date.now();
-      if (period === "day") return now - 24 * 60 * 60 * 1000;
-      if (period === "week") return now - 7 * 24 * 60 * 60 * 1000;
-      if (period === "month") return now - 30 * 24 * 60 * 60 * 1000;
+      if (period === "day") return now - 86400000;
+      if (period === "week") return now - 7 * 86400000;
+      if (period === "month") return now - 30 * 86400000;
       return 0;
     }
 
-    function normalizeTx(raw, idx = 0) {
-      const qty = Number(raw.qty ?? raw.quantity ?? raw.amount ?? 1);
-      const total = Number(raw.total ?? raw.price ?? raw.value ?? 0);
-      const ts = raw.timestamp ? Number(raw.timestamp) : (raw.createdAt ? Date.parse(raw.createdAt) : Date.now());
-      const label = String(raw.itemName || raw.item || raw.type || raw.transactionType || "عملية");
-      const id = String(raw._id || raw.id || raw.txId || `${ts}_${label}_${qty}_${total}_${idx}`);
+    function renderTx() {
+      const minTs = cutoff();
+      const rows = allTx.filter(t => t.ts >= minTs);
+      const total = rows.reduce((s, t) => s + t.amount, 0);
 
-      return {
-        id,
-        label,
-        qty: Number.isFinite(qty) ? qty : 0,
-        remaining: 0,
-        sold: 0,
-        salvaged: 0,
-        totalCost: 0,
-        marketPrice: Number.isFinite(total) ? total : 0,
-        net: Number.isFinite(total) ? total : 0,
-        timestamp: Number.isFinite(ts) ? ts : Date.now()
-      };
-    }
+      summaryEl.textContent = `الإجمالي (${rows.length}): ${total >= 0 ? "ربح" : "خسارة"} ${fmt(Math.abs(total))}`;
+      summaryEl.className = total >= 0 ? "pos" : "neg";
 
-    function loadCachedTransactions(uid) {
-      transactionsMap = new Map();
-      if (!uid) return;
-      try {
-        const raw = localStorage.getItem(TX_CACHE_PREFIX + uid);
-        if (!raw) return;
-        const arr = JSON.parse(raw);
-        if (Array.isArray(arr)) {
-          transactionsMap = new Map(arr.map((item, i) => [item.id || String(i), item]));
-        }
-      } catch {}
-    }
-
-    function saveCachedTransactions(uid) {
-      if (!uid) return;
-      try {
-        localStorage.setItem(TX_CACHE_PREFIX + uid, JSON.stringify(Array.from(transactionsMap.values())));
-      } catch {}
-    }
-
-    function render() {
-      scrapPriceVal.textContent = scrapPrice > 0 ? fmt(scrapPrice, 3) : "--";
-      steelPriceVal.textContent = steelPrice > 0 ? fmt(steelPrice, 3) : "--";
-
-      const minTs = cutoffMs();
-      const allList = Array.from(transactionsMap.values());
-      const list = allList
-        .filter((b) => b.timestamp >= minTs)
-        .sort((a, b) => b.timestamp - a.timestamp);
-
-      let sumCrafted = 0, sumRemaining = 0, sumSold = 0, sumSalvaged = 0, totalNet = 0;
-      list.forEach((b) => {
-        sumCrafted += b.qty;
-        sumRemaining += b.remaining;
-        sumSold += b.sold;
-        sumSalvaged += b.salvaged;
-        totalNet += b.net;
-      });
-
-      document.getElementById("summaryCounts").textContent =
-        `صنعت ${fmt(sumCrafted, 0)} | باقي ${fmt(sumRemaining, 0)} | مبيع ${fmt(sumSold, 0)} | مفكك ${fmt(sumSalvaged, 0)} (الإجمالي المخزون: ${allList.length})`;
-
-      const totalEl = document.getElementById("summaryTotal");
-      const isProfit = totalNet >= 0;
-      totalEl.textContent = `الإجمالي: ${isProfit ? "ربح" : "خسارة"} ${fmt(Math.abs(totalNet))}`;
-      totalEl.className = `summary-total ${isProfit ? "pos" : "neg"}`;
-
-      if (!list.length) {
-        ledgerList.innerHTML = `<div class="empty">لا توجد بيانات تصنيع معروضة ضمن هذه الفترة.</div>`;
+      if (!rows.length) {
+        listEl.innerHTML = `<div class="muted">لا توجد معاملات ضمن هذه الفترة.</div>`;
         return;
       }
 
-      ledgerList.innerHTML = list.map((b, i) => {
-        const rowProfit = b.net >= 0;
-        return `
-          <div class="ledger-row">
-            <div class="row-title">${i + 1}. ${escapeHtml(b.label)} x ${fmt(b.qty, 0)}</div>
-            <div class="row-sub">قيمة ${fmt(b.marketPrice)} | تكلفة ${fmt(b.totalCost)}</div>
-            <div class="row-verdict ${rowProfit ? "pos" : "neg"}">${rowProfit ? "ربح" : "خسارة"} ${fmt(Math.abs(b.net))}</div>
-          </div>
-        `;
-      }).join("");
+      listEl.innerHTML = rows.slice(0, 200).map((t, i) => `
+        <div class="row">
+          <strong>${i + 1}. ${t.title}</strong>
+          <div class="muted">${new Date(t.ts).toLocaleString("ar")}</div>
+          <div class="${t.amount >= 0 ? "pos" : "neg"}">${fmt(t.amount)}</div>
+        </div>
+      `).join("");
     }
 
-    async function trpcGet(route, payload, headers) {
-      const qs = payload ? `?input=${encodeURIComponent(JSON.stringify(payload))}` : "";
-      const res = await fetch(`${API_BASE}/${route}${qs}`, { method: "GET", headers });
+    async function callTrpc(path, inputObj, key) {
+      const q = inputObj ? `?input=${encodeURIComponent(JSON.stringify(inputObj))}` : "";
+      const res = await fetch(`${API}/${path}${q}`, {
+        headers: { "Accept": "application/json", "X-API-Key": key }
+      });
       const text = await res.text();
       let json = null;
       try { json = JSON.parse(text); } catch {}
-      return { ok: res.ok, status: res.status, text, json };
+      return { ok: res.ok, status: res.status, json, text };
     }
 
-    function extractPage(json) {
-      const data = json?.result?.data?.json ?? json?.result?.data ?? json;
-      if (!data || typeof data !== "object") return { items: [], nextCursor: null };
+    async function loadAll() {
+      const key = apiKeyEl.value.trim();
+      const uid = extractId(userIdEl.value);
 
-      const items = Array.isArray(data)
-        ? data
-        : (data.items || data.transactions || data.rows || data.data || []);
+      if (!key) { logEl.textContent = "اكتب مفتاح API أولاً."; return; }
+      if (!uid) { logEl.textContent = "اكتب ObjectId صحيح (24 حرف) أو رابط البروفايل."; return; }
 
-      const nextCursor =
-        data.nextCursor ??
-        data.cursor ??
-        data.nextPageCursor ??
-        data.pagination?.nextCursor ??
-        null;
+      localStorage.setItem(K_KEY, key);
+      localStorage.setItem(K_UID, uid);
+      userIdEl.value = uid;
 
-      return { items: Array.isArray(items) ? items : [], nextCursor };
-    }
+      logEl.textContent = "جاري سحب السوق والمعاملات...\n";
+      allTx = [];
 
-    async function fetchAllTransactions(key, uid) {
-      const headers = { "Accept": "application/json", "X-API-Key": key };
-      const logs = [`USER_ID: ${uid}`, `TARGET: ALL TRANSACTIONS (limit=${PAGE_LIMIT})`];
+      // 1) السوق
+      const pricesRes = await callTrpc("itemTrading.getPrices", null, key);
+      if (pricesRes.ok && pricesRes.json) {
+        const p = pricesRes.json?.result?.data?.json ?? pricesRes.json?.result?.data ?? {};
+        const findPrice = (names) => {
+          for (const [k, v] of Object.entries(p)) {
+            if (names.some(n => k.toLowerCase().includes(n))) return Number(v?.price ?? v) || 0;
+          }
+          return 0;
+        };
+        const scrap = findPrice(["scrap", "سكراب"]);
+        const steel = findPrice(["steel", "فولاذ"]);
+        scrapEl.textContent = scrap ? scrap.toFixed(3) : "--";
+        steelEl.textContent = steel ? steel.toFixed(3) : "--";
+        logEl.textContent += `[${pricesRes.status}] itemTrading.getPrices OK\n`;
+      } else {
+        logEl.textContent += `[${pricesRes.status}] itemTrading.getPrices FAIL\n`;
+      }
+
+      // 2) سحب كل الصفحات
+      const seen = new Set();
       let cursor = undefined;
-      let page = 0;
-      let addedTotal = 0;
-      let lastError = null;
-
-      while (page < MAX_PAGES) {
-        page += 1;
-        const payload = cursor
-          ? { userId: uid, limit: PAGE_LIMIT, cursor }
-          : { userId: uid, limit: PAGE_LIMIT };
-
-        const r = await trpcGet("transaction.getPaginatedTransactions", payload, headers);
-        if (!r.ok) {
-          lastError = `[${r.status}] page ${page}: ${r.text.slice(0, 500)}`;
-          logs.push(lastError);
+      for (let page = 1; page <= 100; page++) {
+        const payload = cursor ? { userId: uid, limit: 100, cursor } : { userId: uid, limit: 100 };
+        const res = await callTrpc("transaction.getPaginatedTransactions", payload, key);
+        if (!res.ok) {
+          logEl.textContent += `[${res.status}] page ${page}: ${res.text.slice(0, 240)}\n`;
           break;
         }
 
-        const { items, nextCursor } = extractPage(r.json);
-        let pageAdded = 0;
-        items.forEach((raw, idx) => {
-          const norm = normalizeTx(raw, `${page}_${idx}`);
-          if (!transactionsMap.has(norm.id)) {
-            transactionsMap.set(norm.id, norm);
-            pageAdded += 1;
-          }
-        });
+        const data = res.json?.result?.data?.json ?? res.json?.result?.data ?? {};
+        const items = Array.isArray(data) ? data : (data.items || data.transactions || data.data || []);
+        const nextCursor = data.nextCursor ?? data.cursor ?? null;
 
-        addedTotal += pageAdded;
-        logs.push(`Page ${page}: received=${items.length}, new=${pageAdded}, totalCached=${transactionsMap.size}, nextCursor=${nextCursor ?? "none"}`);
+        let added = 0;
+        for (const item of items) {
+          const id = String(item._id || item.id || `${item.createdAt || ""}_${item.type || ""}_${added}_${page}`);
+          if (seen.has(id)) continue;
+          seen.add(id);
+          added++;
+          const ts = item.timestamp ? Number(item.timestamp) : (item.createdAt ? Date.parse(item.createdAt) : Date.now());
+          const amount = Number(item.amount ?? item.total ?? item.price ?? 0) || 0;
+          const title = String(item.type || item.itemName || item.item || "عملية");
+          allTx.push({ id, title, amount, ts: Number.isFinite(ts) ? ts : Date.now() });
+        }
 
+        logEl.textContent += `Page ${page}: +${added} (total ${allTx.length})\n`;
         if (!items.length || !nextCursor || nextCursor === cursor) break;
         cursor = nextCursor;
       }
 
-      saveCachedTransactions(uid);
-      debugOut.textContent = logs.join("\n");
-      return { addedTotal, lastError };
+      renderTx();
     }
 
-    async function connectAndSync(key) {
-      const uid = getCurrentUid();
-      if (!uid) {
-        showNotice("أدخل ObjectId صحيح (24 حرف) أو رابط البروفايل لأي حساب.");
-        apiStatus.textContent = "يحتاج ObjectId";
-        render();
-        return;
-      }
-
-      syncUidInputs(uid);
-      loadCachedTransactions(uid);
-      apiStatus.textContent = "جاري سحب الكل...";
-      hideNotice();
-
-      const headers = { "Accept": "application/json", "X-API-Key": key };
-      try {
-        const m = await trpcGet("itemTrading.getPrices", null, headers);
-        if (m.ok && m.json) {
-          const payload = m.json?.result?.data?.json ?? m.json?.result?.data ?? m.json;
-          if (payload && typeof payload === "object") {
-            const next = {};
-            Object.entries(payload).forEach(([k, v]) => {
-              const p = typeof v === "number" ? v : (v?.price ?? v?.avg ?? null);
-              if (typeof p === "number" && !Number.isNaN(p)) next[k] = p;
-            });
-            marketPrices = next;
-            scrapPrice = extractMatPrice(marketPrices, ["scrap", "سكراب", "خردة"]);
-            steelPrice = extractMatPrice(marketPrices, ["steel", "فولاذ"]);
-          }
-        }
-      } catch {}
-
-      const { lastError } = await fetchAllTransactions(key, uid);
-
-      if (transactionsMap.size > 0) {
-        apiStatus.textContent = `متصل (${transactionsMap.size})`;
-      } else {
-        apiStatus.textContent = "السوق فقط";
-        showNotice(lastError ? `تعذر سحب المعاملات: ${lastError}` : "تم تحديث السوق؛ لا توجد معاملات مخزنة بعد.");
-      }
-
-      render();
-    }
-
-    function applyKeyUI(hasKey) {
-      authPanel.style.display = hasKey ? "none" : "block";
-      changeKeyBtn.style.display = hasKey ? "inline-block" : "none";
-    }
-
-    keyForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const key = apiKeyInput.value.trim();
-      const uid = parseObjectId(authUidInput.value);
-      if (!key) return;
-      if (!uid) {
-        showNotice("أدخل ObjectId صحيح (24 حرف) أو رابط بروفايل صحيح.");
-        return;
-      }
-      localStorage.setItem(KEY_STORE, key);
-      syncUidInputs(uid);
-      applyKeyUI(true);
-      connectAndSync(key);
+    document.getElementById("loadBtn").addEventListener("click", loadAll);
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      localStorage.removeItem(K_KEY);
+      localStorage.removeItem(K_UID);
+      apiKeyEl.value = "";
+      userIdEl.value = "";
+      allTx = [];
+      scrapEl.textContent = "--";
+      steelEl.textContent = "--";
+      logEl.textContent = "تم التفريغ.";
+      renderTx();
     });
 
-    changeKeyBtn.addEventListener("click", () => {
-      localStorage.removeItem(KEY_STORE);
-      apiKeyInput.value = "";
-      apiStatus.textContent = "غير متصل";
-      applyKeyUI(false);
-      render();
+    document.querySelectorAll(".period").forEach(b => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll(".period").forEach(x => x.classList.remove("active"));
+        b.classList.add("active");
+        period = b.dataset.p;
+        renderTx();
+      });
     });
 
-    uidInput.addEventListener("change", () => {
-      const uid = parseObjectId(uidInput.value);
-      if (!uid) {
-        showNotice("صيغة ObjectId غير صحيحة (يجب أن يكون 24 حرفاً أو رابط /user/...).");
-        return;
-      }
-      hideNotice();
-      syncUidInputs(uid);
-      loadCachedTransactions(uid);
-      render();
-    });
-
-    syncAllBtn.addEventListener("click", async () => {
-      const key = localStorage.getItem(KEY_STORE) || apiKeyInput.value.trim();
-      if (!key) {
-        debugOut.textContent = "أدخل مفتاح API أولاً.";
-        return;
-      }
-      await connectAndSync(key);
-    });
-
-    clearCacheBtn.addEventListener("click", () => {
-      const uid = getCurrentUid();
-      transactionsMap.clear();
-      if (uid) localStorage.removeItem(TX_CACHE_PREFIX + uid);
-      render();
-      debugOut.textContent = uid ? `تم مسح الكاش المحلي للحساب ${uid}.` : "تم مسح الكاش المحلي.";
-    });
-
-    document.querySelectorAll(".period-btn
+    renderTx();
+  </script>
+</body>
+</html>
