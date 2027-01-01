@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WarEra Profit Tracker</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #121722;
+      --panel-2: #171d2b;
+      --border: #252f44;
+      --text: #e6ecf5;
+      --muted: #8b99b2;
+      --accent: #3b82f6;
+      --profit: #4ade80;
+      --loss: #f87171;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container { max-width: 920px; margin: 0 auto; padding: 16px 12px 64px; }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    h1 { margin: 0; font-size: 18px; font-weight: 700; }
+
+    .pill {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--muted);
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    .stack { display: flex; flex-direction: column; gap: 10px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    label { font-size: 12.5px; color: var(--muted); }
+
+    input, button {
+      font: inherit;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 11px 12px;
+      width: 100%;
+    }
+
+    input:focus { outline: none; border-color: var(--accent); }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover { filter: brightness(1.08); }
+
+    .mat-prices {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .mat-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mat-box strong {
+      display: block;
+      color: var(--text);
+      font-size: 15px;
+      margin-top: 2px;
+      direction: ltr;
+      text-align: right;
+    }
+
+    .periods {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+      margin-bottom: 12px;
+    }
+
+    .period-btn {
+      background: var(--panel);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 9px 6px;
+      font-size: 13px;
+    }
+
+    .period-btn.active {
+      background: var(--panel-2);
+      color: var(--text);
+      border-color: var(--accent);
+    }
+
+    .summary-bar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+
+    .summary-counts {
+      font-size: 13px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 5px;
+    }
+
+    .summary-total {
+      font-size: 19px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pos { color: var(--profit); }
+    .neg { color: var(--loss); }
+
+    .ledger-list { display: flex; flex-direction: column; }
+
+    .ledger-row {
+      padding: 13px 2px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .ledger-row:last-child { border-bottom: none; }
+
+    .row-title { font-size: 14px; font-weight: 700; color: var(--text); }
+    .row-sub { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .row-verdict { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    .notice {
+      background: #1b1810;
+      border: 1px solid #4a3914;
+      color: #fcd34d;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      margin-bottom: 12px;
+      display: none;
+    }
+
+    .empty { color: var(--muted); font-size: 13px; text-align: center; padding: 20px 8px; }
+
+    .change-key-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+      padding: 6px 10px;
+      width: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>WarEra Profit Tracker</h1>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <div id="apiStatus" class="pill">غير متصل</div>
+        <button id="changeKeyBtn" class="change-key-btn" type="button" style="display:none;">تغيير المفتاح</button>
+      </div>
+    </header>
+
+    <div id="noticeBox" class="notice"></div>
+
+    <section id="authPanel" class="panel">
+      <form id="keyForm" class="stack">
+        <div class="field">
+          <label for="apiKeyInput">مفتاح API للحساب (يُحفظ محلياً فقط)</label>
+          <input id="apiKeyInput" type="password" placeholder="أدخل مفتاح WarEra" autocomplete="off" required />
+        </div>
+        <button type="submit" class="primary">ربط الحساب وحفظ المفتاح</button>
+      </form>
+    </section>
+
+    <div class="mat-prices">
+      <div class="mat-box">
+        سعر السكراب (Scrap)
+        <strong id="scrapPriceVal">--</strong>
+      </div>
+      <div class="mat-box">
+        سعر الفولاذ (Steel)
+        <strong id="steelPriceVal">--</strong>
+      </div>
+    </div>
+
+    <div class="periods">
+      <button class="period-btn active" data-period="day" type="button">اليوم</button>
+      <button class="period-btn" data-period="week" type="button">أسبوع</button>
+      <button class="period-btn" data-period="month" type="button">شهر</button>
+      <button class="period-btn" data-period="all" type="button">الكل</button>
+    </div>
+
+    <section class="summary-bar">
+      <div id="summaryCounts" class="summary-counts">صنعت 0 | باقي 0 | مبيع 0 | مفكك 0</div>
+      <div id="summaryTotal" class="summary-total">الإجمالي: ربح 0.00</div>
+    </section>
+
+    <section class="panel">
+      <div id="ledgerList" class="ledger-list"></div>
+    </section>
+  </div>
+
+  <script>
+    const KEY_STORE = "warera_saved_key_v1";
+    const API_BASE = "https://api2.warera.io/trpc";
+
+    const authPanel = document.getElementById("authPanel");
+    const keyForm = document.getElementById("keyForm");
+    const apiKeyInput = document.getElementById("apiKeyInput");
+    const changeKeyBtn = document.getElementById("changeKeyBtn");
+    const apiStatus = document.getElementById("apiStatus");
+    const noticeBox = document.getElementById("noticeBox");
+    const scrapPriceVal = document.getElementById("scrapPriceVal");
+    const steelPriceVal = document.getElementById("steelPriceVal");
+    const ledgerList = document.getElementById("ledgerList");
+
+    let period = "day";
+    let marketPrices = {};
+    let batches = [];
+    let scrapPrice = 0;
+    let steelPrice = 0;
+
+    const rarityMap = {
+      common: "عادي",
+      uncommon: "غير شائع",
+      rare: "أزرق",
+      epic: "بنفسجي",
+      legendary: "ذهبي",
+      mythic: "خرافي"
+    };
+
+    const itemNameMap = {
+      sniper: "قناص",
+      rifle: "بندقية",
+      pistol: "مسدس",
+      weapon: "سلاح",
+      armor: "درع",
+      helmet: "خوذة",
+      shield: "درع"
+    };
+
+    function fmt(n, dec = 2) {
+      return Number(n || 0).toLocaleString("en-US", {
+        minimumFractionDigits: dec,
+        maximumFractionDigits: dec
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function showNotice(msg) {
+      noticeBox.textContent = msg;
+      noticeBox.style.display = "block";
+    }
+
+    function hideNotice() {
+      noticeBox.style.display = "none";
+    }
+
+    function formatItemLabel(raw) {
+      const baseKey = String(raw.name || raw.itemName || raw.item || "أداة").trim();
+      const lower = baseKey.toLowerCase();
+      let arName = baseKey;
+      for (const [k, v] of Object.entries(itemNameMap)) {
+        if (lower.includes(k)) { arName = v; break; }
+      }
+      const rarityRaw = String(raw.rarity || raw.tier || raw.quality || "").toLowerCase();
+      const arRarity = rarityMap[rarityRaw] || "";
+      if (arRarity && !arName.includes(arRarity)) {
+        return `${arName} ${arRarity}`;
+      }
+      return arName;
+    }
+
+    function cutoffMs() {
+      const now = Date.now();
+      if (period === "day") return now - 24 * 60 * 60 * 1000;
+      if (period === "week") return now - 7 * 24 * 60 * 60 * 1000;
+      if (period === "month") return now - 30 * 24 * 60 * 60 * 1000;
+      return 0;
+    }
+
+    function normalizeBatch(raw) {
+      const qty = Number(raw.qty ?? raw.crafted ?? raw.quantity ?? 1);
+      const remaining = Number(raw.remaining ?? raw.left ?? qty);
+      const sold = Number(raw.sold ?? 0);
+      const salvaged = Number(raw.salvaged ?? raw.dismantled ?? 0);
+      const scrapUsed = Number(raw.scrapUsed ?? raw.scrap ?? 0);
+      const steelUsed = Number(raw.steelUsed ?? raw.steel ?? 0);
+      const directCost = Number(raw.cost ?? raw.rawCost ?? 0);
+      const soldRevenue = Number(raw.soldRevenue ?? 0);
+      const salvageValue = Number(raw.salvageValue ?? 0);
+      const marketKey = String(raw.marketKey || raw.itemName || raw.name || "");
+      const ts = raw.timestamp ? Number(raw.timestamp) : (raw.createdAt ? Date.parse(raw.createdAt) : Date.now());
+
+      return {
+        label: formatItemLabel(raw),
+        marketKey,
+        dmg: Number(raw.dmg ?? raw.damage ?? 0) || 0,
+        crit: Number(raw.crit ?? 0) || 0,
+        qty: Number.isFinite(qty) ? qty : 0,
+        remaining: Number.isFinite(remaining) ? remaining : 0,
+        sold: Number.isFinite(sold) ? sold : 0,
+        salvaged: Number.isFinite(salvaged) ? salvaged : 0,
+        scrapUsed: Number.isFinite(scrapUsed) ? scrapUsed : 0,
+        steelUsed: Number.isFinite(steelUsed) ? steelUsed : 0,
+        directCost: Number.isFinite(directCost) ? directCost : 0,
+        soldRevenue: Number.isFinite(soldRevenue) ? soldRevenue : 0,
+        salvageValue: Number.isFinite(salvageValue) ? salvageValue : 0,
+        timestamp: Number.isFinite(ts) ? ts : Date.now()
+      };
+    }
+
+    function evaluateBatch(b) {
+      const marketPrice = Number(marketPrices[b.marketKey] ?? 0);
+      const matCost = (b.scrapUsed * scrapPrice) + (b.steelUsed * steelPrice);
+      const totalCost = matCost > 0 ? matCost : b.directCost;
+      const totalValue = (b.remaining * marketPrice) + b.soldRevenue + b.salvageValue;
+      const net = totalValue - totalCost;
+      return { marketPrice, totalCost, net };
+    }
+
+    function render() {
+      scrapPriceVal.textContent = scrapPrice > 0 ? fmt(scrapPrice, 3) : "--";
+      steelPriceVal.textContent = steelPrice > 0 ? fmt(steelPrice, 3) : "--";
+
+      const minTs = cutoffMs();
+      const list = batches
+        .filter((b) => b.timestamp >= minTs)
+        .sort((a, b) => b.timestamp - a.timestamp);
+
+      let sumCrafted = 0;
+      let sumRemaining = 0;
+      let sumSold = 0;
+      let sumSalvaged = 0;
+      let totalNet = 0;
+
+      list.forEach((b) => {
+        sumCrafted += b.qty;
+        sumRemaining += b.remaining;
+        sumSold += b.sold;
+        sumSalvaged += b.salvaged;
+        totalNet += evaluateBatch(b).net;
+      });
+
+      document.getElementById("summaryCounts").textContent =
+        `صنعت ${fmt(sumCrafted, 0)} | باقي ${fmt(sumRemaining, 0)} | مبيع ${fmt(sumSold, 0)} | مفكك ${fmt(sumSalvaged, 0)}`;
+
+      const totalEl = document.getElementById("summaryTotal");
+      const isTotalProfit = totalNet >= 0;
+      totalEl.textContent = `الإجمالي: ${isTotalProfit ? "ربح" : "خسارة"} ${fmt(Math.abs(totalNet))}`;
+      totalEl.className = `summary-total ${isTotalProfit ? "pos" : "neg"}`;
+
+      if (!list.length) {
+        ledgerList.innerHTML = `<div class="empty">لا توجد بيانات تصنيع معروضة ضمن هذه الفترة.</div>`;
+        return;
+      }
+
+      ledgerList.innerHTML = list.map((b, i) => {
+        const { marketPrice, totalCost, net } = evaluateBatch(b);
+        const isProfit = net >= 0;
+        const parts = [escapeHtml(b.label)];
+        if (b.dmg > 0) parts.push(`ضرر ${fmt(b.dmg, 0)}`);
+        if (b.crit > 0) parts.push(`حرج ${fmt(b.crit, 0)}`);
+
+        return `
+          <div class="ledger-row">
+            <div class="row-title">${i + 1}. ${parts.join(" | ")} × ${fmt(b.qty, 0)}</div>
+            <div class="row-sub">باقي ${fmt(b.remaining, 0)} | سوق ${fmt(marketPrice)} | تكلفة ${fmt(totalCost)}</div>
+            <div class="row-verdict ${isProfit ? "pos" : "neg"}">${isProfit ? "ربح" : "خسارة"} ${fmt(Math.abs(net))}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function extractMatPrice(prices, names) {
+      for (const [k, v] of Object.entries(prices)) {
+        const low = k.toLowerCase();
+        if (names.some((n) => low === n || low.includes(n))) return Number(v) || 0;
+      }
+      return 0;
+    }
+
+    async function connectAndSync(key) {
+      apiStatus.textContent = "جاري الربط...";
+      hideNotice();
+
+      const headers = { "Accept": "application/json", "X-API-Key": key };
+
+      try {
+        const mRes = await fetch(`${API_BASE}/itemTrading.getPrices`, { method: "GET", headers });
+        if (mRes.ok) {
+          const mJson = await mRes.json();
+          const payload = mJson?.result?.data?.json ?? mJson?.result?.data ?? mJson;
+          if (payload && typeof payload === "object") {
+            const next = {};
+            Object.entries(payload).forEach(([k, v]) => {
+              const p = typeof v === "number" ? v : (v?.price ?? v?.avg ?? null);
+              if (typeof p === "number" && !Number.isNaN(p)) next[k] = p;
+            });
+            marketPrices = next;
+            scrapPrice = extractMatPrice(marketPrices, ["scrap", "سكراب", "خردة"]);
+            steelPrice = extractMatPrice(marketPrices, ["steel", "فولاذ"]);
+          }
+        }
+      } catch {
+        // سيعرض تنبيه بالأسفل إذا فشل سحب الحساب أيضاً
+      }
+
+      const candidates = [
+        "company.getProductionHistory",
+        "company.getTransactions",
+        "transaction.getPaginatedTransactions"
+      ];
+
+      let fetched = null;
+      for (const route of candidates) {
+        try {
+          const res = await fetch(`${API_BASE}/${route}`, { method: "GET", headers });
+          if (!res.ok) continue;
+          const json = await res.json();
+          const data = json?.result?.data?.json ?? json?.result?.data ?? json;
+          const arr = Array.isArray(data) ? data : (data?.items || data?.transactions || null);
+          if (Array.isArray(arr)) {
+            fetched = arr;
+            break;
+          }
+        } catch {}
+      }
+
+      if (fetched) {
+        batches = fetched.map(normalizeBatch);
+        apiStatus.textContent = "متصل";
+      } else {
+        apiStatus.textContent = "تعذر الربط";
+        showNotice("المتصفح منع الاتصال المباشر بـ api2.warera.io (CORS) أو المفتاح/المسار غير متاح. جرّب فتح الموقع بعد رفعه.");
+      }
+
+      render();
+    }
+
+    function applyKeyUI(hasKey) {
+      authPanel.style.display = hasKey ? "none" : "block";
+      changeKeyBtn.style.display = hasKey ? "inline-block" : "none";
+    }
+
+    keyForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const key = apiKeyInput.value.trim();
+      if (!key) return;
+      localStorage.setItem(KEY_STORE, key);
+      applyKeyUI(true);
+      connectAndSync(key);
+    });
+
+    changeKeyBtn.addEventListener("click", () => {
+      localStorage.removeItem(KEY_STORE);
+      apiKeyInput.value = "";
+      batches = [];
+      apiStatus.textContent = "غير متصل";
+      applyKeyUI(false);
+      render();
+    });
+
+    document.querySelectorAll(".period-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".period-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        period = btn.dataset.period;
+        render();
+      });
+    });
+
+    const savedKey = localStorage.getItem(KEY_STORE);
+    if (savedKey) {
+      applyKeyUI(true);
+      connectAndSync(savedKey);
+    } else {
+      applyKeyUI(false);
+      render();
+    }
+  </script>
+</body>
+</html>
