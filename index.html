@@ -220,7 +220,11 @@
           <label for="apiKeyInput">مفتاح API للحساب (يُحفظ محلياً فقط)</label>
           <input id="apiKeyInput" type="password" placeholder="أدخل مفتاح WarEra" autocomplete="off" required />
         </div>
-        <button type="submit" class="primary">ربط الحساب وحفظ المفتاح</button>
+        <div class="field">
+          <label for="authUidInput">معرف الحساب (ObjectId أو رابط البروفايل)</label>
+          <input id="authUidInput" type="text" dir="ltr" placeholder="مثال: 6b09d784693e41b7500c79e1 أو رابط /user/..." required />
+        </div>
+        <button type="submit" class="primary">ربط الحساب وسحب الكل</button>
       </form>
     </section>
 
@@ -236,10 +240,10 @@
     </div>
 
     <div class="periods">
-      <button class="period-btn active" data-period="day" type="button">اليوم</button>
+      <button class="period-btn" data-period="day" type="button">اليوم</button>
       <button class="period-btn" data-period="week" type="button">أسبوع</button>
       <button class="period-btn" data-period="month" type="button">شهر</button>
-      <button class="period-btn" data-period="all" type="button">الكل</button>
+      <button class="period-btn active" data-period="all" type="button">الكل</button>
     </div>
 
     <section class="summary-bar">
@@ -254,27 +258,35 @@
     <section class="panel">
       <div class="stack">
         <div class="field">
-          <label for="uidInput">معرف الحساب (User ID) — يُحفظ تلقائياً إذا وُجد</label>
-          <input id="uidInput" type="text" placeholder="اتركه فارغاً للفحص التلقائي لـ Metham_1" />
+          <label for="uidInput">معرف الحساب الحالي (ObjectId - 24 حرف أو رابط البروفايل)</label>
+          <input id="uidInput" type="text" dir="ltr" placeholder="أدخل ObjectId أي لاعب" />
         </div>
-        <button id="probeBtn" class="ghost" type="button">فحص مسارات Metham_1</button>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+          <button id="syncAllBtn" class="primary" type="button">سحب الكل الآن</button>
+          <button id="clearCacheBtn" class="ghost" type="button">مسح كاش هذا الحساب</button>
+        </div>
       </div>
-      <pre id="debugOut" dir="ltr">اضغط "فحص مسارات Metham_1" لعرض الاستجابة الكاملة...</pre>
+      <pre id="debugOut" dir="ltr">أدخل مفتاح API و ObjectId أي حساب واضغط "سحب الكل الآن"...</pre>
     </section>
   </div>
 
   <script>
     const KEY_STORE = "warera_saved_key_v1";
     const UID_STORE = "warera_saved_uid_v1";
+    const TX_CACHE_PREFIX = "warera_tx_cache_v1_";
     const API_BASE = "https://api2.warera.io/trpc";
-    const DEFAULT_USERNAME = "Metham_1";
+    const OBJECT_ID_RE = /^[a-f0-9]{24}$/i;
+    const PAGE_LIMIT = 100;
+    const MAX_PAGES = 100;
 
     const authPanel = document.getElementById("authPanel");
     const keyForm = document.getElementById("keyForm");
     const apiKeyInput = document.getElementById("apiKeyInput");
+    const authUidInput = document.getElementById("authUidInput");
     const uidInput = document.getElementById("uidInput");
     const changeKeyBtn = document.getElementById("changeKeyBtn");
-    const probeBtn = document.getElementById("probeBtn");
+    const syncAllBtn = document.getElementById("syncAllBtn");
+    const clearCacheBtn = document.getElementById("clearCacheBtn");
     const debugOut = document.getElementById("debugOut");
     const apiStatus = document.getElementById("apiStatus");
     const noticeBox = document.getElementById("noticeBox");
@@ -282,32 +294,32 @@
     const steelPriceVal = document.getElementById("steelPriceVal");
     const ledgerList = document.getElementById("ledgerList");
 
-    let period = "day";
+    let period = "all";
     let marketPrices = {};
-    let batches = [];
+    let transactionsMap = new Map();
     let scrapPrice = 0;
     let steelPrice = 0;
 
-    uidInput.value = localStorage.getItem(UID_STORE) || "";
+    function parseObjectId(input) {
+      const s = String(input || "").trim();
+      if (OBJECT_ID_RE.test(s)) return s.toLowerCase();
+      const match = s.match(/\/user\/([a-f0-9]{24})(?:\/|$|\?)/i) || s.match(/\b([a-f0-9]{24})\b/i);
+      return match ? match[1].toLowerCase() : "";
+    }
 
-    const rarityMap = {
-      common: "عادي",
-      uncommon: "غير شائع",
-      rare: "أزرق",
-      epic: "بنفسجي",
-      legendary: "ذهبي",
-      mythic: "خرافي"
-    };
+    function getCurrentUid() {
+      const fromBox = parseObjectId(uidInput.value);
+      if (fromBox) return fromBox;
+      const fromAuth = parseObjectId(authUidInput.value);
+      if (fromAuth) return fromAuth;
+      return parseObjectId(localStorage.getItem(UID_STORE));
+    }
 
-    const itemNameMap = {
-      sniper: "قناص",
-      rifle: "بندقية",
-      pistol: "مسدس",
-      weapon: "سلاح",
-      armor: "درع",
-      helmet: "خوذة",
-      shield: "درع"
-    };
+    function syncUidInputs(uid) {
+      uidInput.value = uid || "";
+      authUidInput.value = uid || "";
+      if (uid) localStorage.setItem(UID_STORE, uid);
+    }
 
     function fmt(n, dec = 2) {
       return Number(n || 0).toLocaleString("en-US", {
@@ -341,18 +353,6 @@
       return 0;
     }
 
-    function formatItemLabel(raw) {
-      const baseKey = String(raw.name || raw.itemName || raw.item || "أداة").trim();
-      const lower = baseKey.toLowerCase();
-      let arName = baseKey;
-      for (const [k, v] of Object.entries(itemNameMap)) {
-        if (lower.includes(k)) { arName = v; break; }
-      }
-      const rarityRaw = String(raw.rarity || raw.tier || raw.quality || "").toLowerCase();
-      const arRarity = rarityMap[rarityRaw] || "";
-      return arRarity && !arName.includes(arRarity) ? `${arName} ${arRarity}` : arName;
-    }
-
     function cutoffMs() {
       const now = Date.now();
       if (period === "day") return now - 24 * 60 * 60 * 1000;
@@ -361,44 +361,45 @@
       return 0;
     }
 
-    function normalizeBatch(raw) {
-      const qty = Number(raw.qty ?? raw.crafted ?? raw.quantity ?? 1);
-      const remaining = Number(raw.remaining ?? raw.left ?? qty);
-      const sold = Number(raw.sold ?? 0);
-      const salvaged = Number(raw.salvaged ?? raw.dismantled ?? 0);
-      const scrapUsed = Number(raw.scrapUsed ?? raw.scrap ?? 0);
-      const steelUsed = Number(raw.steelUsed ?? raw.steel ?? 0);
-      const directCost = Number(raw.cost ?? raw.rawCost ?? 0);
-      const soldRevenue = Number(raw.soldRevenue ?? 0);
-      const salvageValue = Number(raw.salvageValue ?? 0);
-      const marketKey = String(raw.marketKey || raw.itemName || raw.name || "");
+    function normalizeTx(raw, idx = 0) {
+      const qty = Number(raw.qty ?? raw.quantity ?? raw.amount ?? 1);
+      const total = Number(raw.total ?? raw.price ?? raw.value ?? 0);
       const ts = raw.timestamp ? Number(raw.timestamp) : (raw.createdAt ? Date.parse(raw.createdAt) : Date.now());
+      const label = String(raw.itemName || raw.item || raw.type || raw.transactionType || "عملية");
+      const id = String(raw._id || raw.id || raw.txId || `${ts}_${label}_${qty}_${total}_${idx}`);
 
       return {
-        label: formatItemLabel(raw),
-        marketKey,
-        dmg: Number(raw.dmg ?? raw.damage ?? 0) || 0,
-        crit: Number(raw.crit ?? 0) || 0,
+        id,
+        label,
         qty: Number.isFinite(qty) ? qty : 0,
-        remaining: Number.isFinite(remaining) ? remaining : 0,
-        sold: Number.isFinite(sold) ? sold : 0,
-        salvaged: Number.isFinite(salvaged) ? salvaged : 0,
-        scrapUsed: Number.isFinite(scrapUsed) ? scrapUsed : 0,
-        steelUsed: Number.isFinite(steelUsed) ? steelUsed : 0,
-        directCost: Number.isFinite(directCost) ? directCost : 0,
-        soldRevenue: Number.isFinite(soldRevenue) ? soldRevenue : 0,
-        salvageValue: Number.isFinite(salvageValue) ? salvageValue : 0,
+        remaining: 0,
+        sold: 0,
+        salvaged: 0,
+        totalCost: 0,
+        marketPrice: Number.isFinite(total) ? total : 0,
+        net: Number.isFinite(total) ? total : 0,
         timestamp: Number.isFinite(ts) ? ts : Date.now()
       };
     }
 
-    function evaluateBatch(b) {
-      const marketPrice = Number(marketPrices[b.marketKey] ?? 0);
-      const matCost = (b.scrapUsed * scrapPrice) + (b.steelUsed * steelPrice);
-      const totalCost = matCost > 0 ? matCost : b.directCost;
-      const totalValue = (b.remaining * marketPrice) + b.soldRevenue + b.salvageValue;
-      const net = totalValue - totalCost;
-      return { marketPrice, totalCost, net };
+    function loadCachedTransactions(uid) {
+      transactionsMap = new Map();
+      if (!uid) return;
+      try {
+        const raw = localStorage.getItem(TX_CACHE_PREFIX + uid);
+        if (!raw) return;
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) {
+          transactionsMap = new Map(arr.map((item, i) => [item.id || String(i), item]));
+        }
+      } catch {}
+    }
+
+    function saveCachedTransactions(uid) {
+      if (!uid) return;
+      try {
+        localStorage.setItem(TX_CACHE_PREFIX + uid, JSON.stringify(Array.from(transactionsMap.values())));
+      } catch {}
     }
 
     function render() {
@@ -406,22 +407,22 @@
       steelPriceVal.textContent = steelPrice > 0 ? fmt(steelPrice, 3) : "--";
 
       const minTs = cutoffMs();
-      const list = batches
+      const allList = Array.from(transactionsMap.values());
+      const list = allList
         .filter((b) => b.timestamp >= minTs)
         .sort((a, b) => b.timestamp - a.timestamp);
 
       let sumCrafted = 0, sumRemaining = 0, sumSold = 0, sumSalvaged = 0, totalNet = 0;
-
       list.forEach((b) => {
         sumCrafted += b.qty;
         sumRemaining += b.remaining;
         sumSold += b.sold;
         sumSalvaged += b.salvaged;
-        totalNet += evaluateBatch(b).net;
+        totalNet += b.net;
       });
 
       document.getElementById("summaryCounts").textContent =
-        `صنعت ${fmt(sumCrafted, 0)} | باقي ${fmt(sumRemaining, 0)} | مبيع ${fmt(sumSold, 0)} | مفكك ${fmt(sumSalvaged, 0)}`;
+        `صنعت ${fmt(sumCrafted, 0)} | باقي ${fmt(sumRemaining, 0)} | مبيع ${fmt(sumSold, 0)} | مفكك ${fmt(sumSalvaged, 0)} (الإجمالي المخزون: ${allList.length})`;
 
       const totalEl = document.getElementById("summaryTotal");
       const isProfit = totalNet >= 0;
@@ -434,17 +435,12 @@
       }
 
       ledgerList.innerHTML = list.map((b, i) => {
-        const { marketPrice, totalCost, net } = evaluateBatch(b);
-        const rowProfit = net >= 0;
-        const parts = [escapeHtml(b.label)];
-        if (b.dmg > 0) parts.push(`ضرر ${fmt(b.dmg, 0)}`);
-        if (b.crit > 0) parts.push(`حرج ${fmt(b.crit, 0)}`);
-
+        const rowProfit = b.net >= 0;
         return `
           <div class="ledger-row">
-            <div class="row-title">${i + 1}. ${parts.join(" | ")} × ${fmt(b.qty, 0)}</div>
-            <div class="row-sub">باقي ${fmt(b.remaining, 0)} | سوق ${fmt(marketPrice)} | تكلفة ${fmt(totalCost)}</div>
-            <div class="row-verdict ${rowProfit ? "pos" : "neg"}">${rowProfit ? "ربح" : "خسارة"} ${fmt(Math.abs(net))}</div>
+            <div class="row-title">${i + 1}. ${escapeHtml(b.label)} x ${fmt(b.qty, 0)}</div>
+            <div class="row-sub">قيمة ${fmt(b.marketPrice)} | تكلفة ${fmt(b.totalCost)}</div>
+            <div class="row-verdict ${rowProfit ? "pos" : "neg"}">${rowProfit ? "ربح" : "خسارة"} ${fmt(Math.abs(b.net))}</div>
           </div>
         `;
       }).join("");
@@ -459,66 +455,82 @@
       return { ok: res.ok, status: res.status, text, json };
     }
 
-    async function probeAccount(key, logToBox = true) {
+    function extractPage(json) {
+      const data = json?.result?.data?.json ?? json?.result?.data ?? json;
+      if (!data || typeof data !== "object") return { items: [], nextCursor: null };
+
+      const items = Array.isArray(data)
+        ? data
+        : (data.items || data.transactions || data.rows || data.data || []);
+
+      const nextCursor =
+        data.nextCursor ??
+        data.cursor ??
+        data.nextPageCursor ??
+        data.pagination?.nextCursor ??
+        null;
+
+      return { items: Array.isArray(items) ? items : [], nextCursor };
+    }
+
+    async function fetchAllTransactions(key, uid) {
       const headers = { "Accept": "application/json", "X-API-Key": key };
-      let lines = [];
-      let uid = (uidInput.value || localStorage.getItem(UID_STORE) || "").trim();
+      const logs = [`USER_ID: ${uid}`, `TARGET: ALL TRANSACTIONS (limit=${PAGE_LIMIT})`];
+      let cursor = undefined;
+      let page = 0;
+      let addedTotal = 0;
+      let lastError = null;
 
-      const lookupTests = [
-        ["user.getUserLite", { username: DEFAULT_USERNAME }],
-        ["user.searchUsers", { query: DEFAULT_USERNAME }],
-        ["search.search", { query: DEFAULT_USERNAME }]
-      ];
+      while (page < MAX_PAGES) {
+        page += 1;
+        const payload = cursor
+          ? { userId: uid, limit: PAGE_LIMIT, cursor }
+          : { userId: uid, limit: PAGE_LIMIT };
 
-      for (const [route, payload] of lookupTests) {
-        try {
-          const r = await trpcGet(route, payload, headers);
-          lines.push(`[${r.status}] ${route} ${JSON.stringify(payload)}\n${r.text.slice(0, 450)}`);
-          if (r.ok && !uid) {
-            const match = r.text.match(/"(?:userId|user|_id|id)"\s*:\s*"([^"]+)"/);
-            if (match) {
-              uid = match[1];
-              uidInput.value = uid;
-              localStorage.setItem(UID_STORE, uid);
-            }
-          }
-        } catch (e) {
-          lines.push(`[ERR] ${route}: ${e}`);
+        const r = await trpcGet("transaction.getPaginatedTransactions", payload, headers);
+        if (!r.ok) {
+          lastError = `[${r.status}] page ${page}: ${r.text.slice(0, 500)}`;
+          logs.push(lastError);
+          break;
         }
+
+        const { items, nextCursor } = extractPage(r.json);
+        let pageAdded = 0;
+        items.forEach((raw, idx) => {
+          const norm = normalizeTx(raw, `${page}_${idx}`);
+          if (!transactionsMap.has(norm.id)) {
+            transactionsMap.set(norm.id, norm);
+            pageAdded += 1;
+          }
+        });
+
+        addedTotal += pageAdded;
+        logs.push(`Page ${page}: received=${items.length}, new=${pageAdded}, totalCached=${transactionsMap.size}, nextCursor=${nextCursor ?? "none"}`);
+
+        if (!items.length || !nextCursor || nextCursor === cursor) break;
+        cursor = nextCursor;
       }
 
-      if (uid) {
-        lines.push(`FOUND_USER_ID: ${uid}`);
-        const uidTests = [
-          ["user.getUserLite", { userId: uid }],
-          ["company.getCompanies", { userId: uid }],
-          ["transaction.getPaginatedTransactions", { userId: uid, limit: 20 }]
-        ];
-        for (const [route, payload] of uidTests) {
-          try {
-            const r = await trpcGet(route, payload, headers);
-            lines.push(`[${r.status}] ${route} ${JSON.stringify(payload)}\n${r.text.slice(0, 500)}`);
-            if (r.ok && route.includes("transaction")) {
-              const data = r.json?.result?.data?.json ?? r.json?.result?.data ?? r.json;
-              const arr = Array.isArray(data) ? data : (data?.items || data?.transactions || null);
-              if (Array.isArray(arr)) batches = arr.map(normalizeBatch);
-            }
-          } catch (e) {
-            lines.push(`[ERR] ${route}: ${e}`);
-          }
-        }
-      }
-
-      if (logToBox) debugOut.textContent = lines.join("\n\n---\n\n") || "لا توجد نتائج.";
-      return uid;
+      saveCachedTransactions(uid);
+      debugOut.textContent = logs.join("\n");
+      return { addedTotal, lastError };
     }
 
     async function connectAndSync(key) {
-      apiStatus.textContent = "جاري الربط...";
+      const uid = getCurrentUid();
+      if (!uid) {
+        showNotice("أدخل ObjectId صحيح (24 حرف) أو رابط البروفايل لأي حساب.");
+        apiStatus.textContent = "يحتاج ObjectId";
+        render();
+        return;
+      }
+
+      syncUidInputs(uid);
+      loadCachedTransactions(uid);
+      apiStatus.textContent = "جاري سحب الكل...";
       hideNotice();
 
       const headers = { "Accept": "application/json", "X-API-Key": key };
-
       try {
         const m = await trpcGet("itemTrading.getPrices", null, headers);
         if (m.ok && m.json) {
@@ -536,13 +548,13 @@
         }
       } catch {}
 
-      await probeAccount(key, false);
+      const { lastError } = await fetchAllTransactions(key, uid);
 
-      if (batches.length > 0) {
-        apiStatus.textContent = "متصل";
+      if (transactionsMap.size > 0) {
+        apiStatus.textContent = `متصل (${transactionsMap.size})`;
       } else {
         apiStatus.textContent = "السوق فقط";
-        showNotice("تم سحب أسعار السوق، لكن مسار سجل التصنيع يحتاج User ID أو تأكيد المسار من الفحص بالأسفل.");
+        showNotice(lastError ? `تعذر سحب المعاملات: ${lastError}` : "تم تحديث السوق؛ لا توجد معاملات مخزنة بعد.");
       }
 
       render();
@@ -556,8 +568,14 @@
     keyForm.addEventListener("submit", (e) => {
       e.preventDefault();
       const key = apiKeyInput.value.trim();
+      const uid = parseObjectId(authUidInput.value);
       if (!key) return;
+      if (!uid) {
+        showNotice("أدخل ObjectId صحيح (24 حرف) أو رابط بروفايل صحيح.");
+        return;
+      }
       localStorage.setItem(KEY_STORE, key);
+      syncUidInputs(uid);
       applyKeyUI(true);
       connectAndSync(key);
     });
@@ -565,44 +583,38 @@
     changeKeyBtn.addEventListener("click", () => {
       localStorage.removeItem(KEY_STORE);
       apiKeyInput.value = "";
-      batches = [];
       apiStatus.textContent = "غير متصل";
       applyKeyUI(false);
       render();
     });
 
     uidInput.addEventListener("change", () => {
-      localStorage.setItem(UID_STORE, uidInput.value.trim());
+      const uid = parseObjectId(uidInput.value);
+      if (!uid) {
+        showNotice("صيغة ObjectId غير صحيحة (يجب أن يكون 24 حرفاً أو رابط /user/...).");
+        return;
+      }
+      hideNotice();
+      syncUidInputs(uid);
+      loadCachedTransactions(uid);
+      render();
     });
 
-    probeBtn.addEventListener("click", async () => {
+    syncAllBtn.addEventListener("click", async () => {
       const key = localStorage.getItem(KEY_STORE) || apiKeyInput.value.trim();
       if (!key) {
         debugOut.textContent = "أدخل مفتاح API أولاً.";
         return;
       }
-      debugOut.textContent = "جاري الفحص...";
-      await probeAccount(key, true);
-      render();
+      await connectAndSync(key);
     });
 
-    document.querySelectorAll(".period-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".period-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        period = btn.dataset.period;
-        render();
-      });
+    clearCacheBtn.addEventListener("click", () => {
+      const uid = getCurrentUid();
+      transactionsMap.clear();
+      if (uid) localStorage.removeItem(TX_CACHE_PREFIX + uid);
+      render();
+      debugOut.textContent = uid ? `تم مسح الكاش المحلي للحساب ${uid}.` : "تم مسح الكاش المحلي.";
     });
 
-    const savedKey = localStorage.getItem(KEY_STORE);
-    if (savedKey) {
-      applyKeyUI(true);
-      connectAndSync(savedKey);
-    } else {
-      applyKeyUI(false);
-      render();
-    }
-  </script>
-</body>
-</html>
+    document.querySelectorAll(".period-btn
